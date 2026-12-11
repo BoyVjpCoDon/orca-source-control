@@ -34,6 +34,8 @@ Tài liệu đã rút từ VS Code (mọi dòng có file:line): [vscode-scm-chan
 | Màu ref | Như VS Code: current `charts.blue`, upstream `charts.purple`, base `#EA5C00`, palette 5 màu cho lane | `scmHistory.ts:30-32`, `mainThreadSCM.ts:266-268` |
 | Phím tắt | Phím riêng, tạm `Mod+Alt+G`; KHÔNG dùng `replaces: sidebar.sourceControl.toggle` | Vẫn cần dùng Source Control built-in song song |
 | Chỗ code | Toàn bộ trên Mac (handoff từ `svbantru` ngày 2026-12-11) | Test SSH thật và vòng `dev watch --shot` chỉ có trên Mac |
+| Khi VS Code có lỗi/điểm dở | Sửa nếu đơn giản; khó mà ít ảnh hưởng thì giữ nguyên như VS Code | Mục tiêu là giống VS Code bản mới nhất, không phải cải tiến nó |
+| Luật "Only change local workspaces" trong `AGENTS.md` của rekanara | Bỏ có chủ đích: plugin này phải chạy được với workspace SSH. Các luật an toàn còn lại của rekanara (không shell, không ghép lệnh từ input panel, không hard reset, force push chỉ `--force-with-lease`, git không prompt) giữ nguyên và áp cả cho đường SSH | Hỗ trợ `svbantru` là lý do chính để làm plugin này |
 
 ## Các bước
 
