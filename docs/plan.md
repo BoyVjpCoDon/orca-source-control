@@ -1,0 +1,54 @@
+# Plan: Orca plugin Source Control sát VS Code
+
+Mục tiêu: plugin sidebar cho Orca giống Source Control của VS Code bản mới nhất nhất có thể: nửa trên là commit box + Staged/Changes, nửa dưới là Graph. Chạy được cả repo local lẫn repo trên SSH host (`svbantru`).
+
+## Nguồn tham khảo
+
+| Nguồn | URL | Commit đã đọc | Dùng để |
+| --- | --- | --- | --- |
+| VS Code | https://github.com/microsoft/vscode | `dd9b3dd` (2026-12-11, mới hơn 1.150.0) | Chuẩn để so; sparse checkout `extensions/git/{src,package.json,package.nls.json}`, `src/vs/workbench/contrib/scm`, `src/vs/workbench/api/browser/mainThreadSCM.ts`, `src/vs/platform/actions/common/menuService.ts` |
+| rekanara Git Source Control (MIT) | https://github.com/rekanara/git-source-control-orca-plugin | `8354a93` (v0.1.0) | Code gốc để fork: nửa trên đã gần VS Code |
+| VictorHMH18713 Git Graph Diff (MIT) | https://github.com/VictorHMH18713/orca-git-graph-diff | `ce154ff` | Chỉ tham khảo cách chạy git qua SSH (`src/git.ts` `buildSshArgs`/`runSshCommand`, `src/worker.ts` map host qua `orca host list`) |
+
+Tài liệu đã rút từ VS Code (mọi dòng có file:line): [vscode-scm-changes.md](reference/vscode-scm-changes.md) (nửa trên + gap so với rekanara, thứ tự làm ở mục 4.6), [vscode-scm-graph.md](reference/vscode-scm-graph.md) (Graph: lệnh `git log`, thuật toán lane, render, menu).
+
+## Ràng buộc Orca đã kiểm chứng
+
+| Ràng buộc | Bằng chứng | Hệ quả |
+| --- | --- | --- |
+| Plugin (panel + worker) chỉ chạy trong app Orca desktop trên Mac | `orca plugin list` trên `svbantru` (Orca headless) trả `Plugin service is not available on this runtime` | Repo trên `svbantru` phải chạy git qua `ssh svbantru git ...` từ worker trên Mac |
+| Không có host API mở diff editor dạng tab; `commands.run` chỉ bật/tắt sidebar | `orca skills get orca-plugin-authoring --reference references/host-api.md` (Orca 1.4.302) | Diff mặc định hiện inline trong panel (như rekanara); diff tab thử bằng custom editor (bước 6) |
+| Panel ↔ worker mỗi response tối đa 1 MiB | Lỗi thực tế của Git Graph Diff | Phân trang mọi thứ: graph 50 commit/trang, status có giới hạn + cảnh báo |
+| Không có build step là chuẩn của rekanara | `AGENTS.md` của rekanara | Giữ JS thuần, không bundle |
+
+## Quyết định đã chốt
+
+| Chủ đề | Quyết định | Lý do |
+| --- | --- | --- |
+| Hướng làm | Fork rekanara, thêm SSH + Graph + lấp gap | Nửa trên đã có gần đủ; viết mới tốn hơn |
+| Lịch sử git | Copy file, commit đầu mới; giữ LICENSE ghi công rekanara, thêm notice Microsoft cho phần port | Sẽ sửa sâu, merge upstream sẽ conflict liên tục |
+| Plugin id | `vscode-scm` | Id bắt đầu bằng `orca-` bị cấm |
+| Graph layout | Port `scmHistory.ts` của VS Code (khoảng 500 dòng, kèm 11 test), không dùng `graph-layout.ts` của Victor | Thuật toán Victor khác (lane có lỗ, merge tái dùng lane, 10 màu, bézier) nên nhìn khác VS Code |
+| Lỗi root commit của VS Code (`scmHistory.ts:317`: commit không parent làm đứt mọi lane khác) | Sửa: đưa vòng copy lane ra ngoài `if`, thêm 1 test | Chỉ khoảng 3 dòng |
+| Dòng "Uncommitted" trong Graph | Không làm; làm đủ Incoming/Outgoing Changes (chấm nét đứt) | VS Code mới nhất chỉ có kind `HEAD`/`node`/`incoming-changes`/`outgoing-changes` (`common/history.ts:87`) |
+| Màu ref | Như VS Code: current `charts.blue`, upstream `charts.purple`, base `#EA5C00`, palette 5 màu cho lane | `scmHistory.ts:30-32`, `mainThreadSCM.ts:266-268` |
+| Phím tắt | Phím riêng, tạm `Mod+Alt+G`; KHÔNG dùng `replaces: sidebar.sourceControl.toggle` | Vẫn cần dùng Source Control built-in song song |
+| Chỗ code | Toàn bộ trên Mac (handoff từ `svbantru` ngày 2026-12-11) | Test SSH thật và vòng `dev watch --shot` chỉ có trên Mac |
+
+## Các bước
+
+| # | Bước | Verify |
+| --- | --- | --- |
+| 0 | Copy code rekanara `8354a93` vào repo, đổi id/tên, thêm notice | `node --test worker/main.test.mjs` xanh; `orca plugin validate .` không lỗi/cảnh báo |
+| 1 | Hàm chạy git chung local/SSH: `spawn` local, `ssh <alias>` cho repo remote (ControlMaster, quote POSIX từng tham số, không bao giờ ghép chuỗi từ input panel). Map `hostId` `ssh:…` → alias. Bỏ cắt stdout 400k ký tự im lặng (`worker/main.mjs:27,50`), thay bằng giới hạn rõ + cảnh báo "Too many changes" | Test local như cũ; chạy `orca plugin dev request . scm.status` với workspace trên `svbantru` |
+| 2 | Graph: worker `graph.page` dùng đúng lệnh `git log` của VS Code (50/trang, `--topo-order`, ref qua stdin); panel port layout + render SVG, ref picker Auto/All, Incoming/Outgoing, click commit xổ file, context menu | 11 test port + test root commit xanh; `orca plugin shot` so với VS Code |
+| 3 | Layout: Changes trên, Graph dưới, splitter kéo được, section thu gọn được | Ảnh `shot` |
+| 4 | Gap P1: action button Commit/Publish/Sync/Continue có trạng thái disable, dropdown "mục vừa chọn thành nút chính", 1 repo thì bỏ header, sort theo path + untracked xen kẽ, View & Sort | Test worker + ảnh `shot` |
+| 5 | Gap P2: context menu file, discard untracked vào Trash, cảnh báo conflict marker khi stage, label phím đúng OS, validate commit box | Test worker |
+| 6 | Prototype diff tab: custom editor cho đuôi riêng (vd `.scmdiff`), worker ghi file vào `.git/scm-diff/` rồi `editor.open` | Mở được diff 2 cột trong tab cho repo local và SSH |
+
+## Việc đầu tiên trên Mac
+
+- Chạy `orca --version`, `orca host list --json`, `orca environment list --json` để biết `hostId` của `svbantru` và cách map sang alias SSH `svbantru`.
+- Kiểm `Mod+Alt+G` không đụng phím của Orca.
+- Clone lại 3 nguồn tham khảo ở trên vào thư mục tạm nếu cần đọc code.
