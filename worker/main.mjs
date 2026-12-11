@@ -4,6 +4,7 @@
 // (never a shell) or over `ssh <alias>` for workspaces on SSH hosts (see runner.mjs).
 // The panel only names an action, a repository from the last scan, repository-relative
 // paths and names that are checked against git itself.
+import { createHash } from 'node:crypto'
 import path from 'node:path'
 import { MAX_REPOS, hostResolver, isSafeAlias, localHost, runOrcaJson, sshHost } from './runner.mjs'
 import { iconThemeReader } from './icons.mjs'
@@ -78,7 +79,7 @@ export function parseStatus(out, limit = STATUS_LIMIT) {
   return r
 }
 
-// `git for-each-ref --format=%(HEAD)SEP%(refname)SEP%(upstream:short)SEP%(upstream:track) refs/heads refs/remotes`
+// `git for-each-ref --format=%(HEAD)SEP%(refname)SEP%(upstream:short)SEP%(upstream:track)SEP%(objectname) refs/heads refs/remotes`
 export function parseRefs(out) {
   const local = []
   const remote = []
@@ -475,7 +476,7 @@ export default function activate(orca, { resolveAlias = hostResolver(), makeSshH
   async function repoStatus(repo) {
     // Qua SSH mỗi lệnh là một round trip: lệnh không cần kết quả status thì chạy cùng lúc với status.
     const independent = Promise.all([
-      gitIn(repo, ['for-each-ref', `--format=%(HEAD)${SEP}%(refname)${SEP}%(upstream:short)${SEP}%(upstream:track)`, 'refs/heads', 'refs/remotes']),
+      gitIn(repo, ['for-each-ref', `--format=%(HEAD)${SEP}%(refname)${SEP}%(upstream:short)${SEP}%(upstream:track)${SEP}%(objectname)`, 'refs/heads', 'refs/remotes']),
       gitIn(repo, ['stash', 'list', `--format=%gd${SEP}%s`]),
       gitIn(repo, ['remote']),
       repoState(repo),
@@ -495,6 +496,8 @@ export default function activate(orca, { resolveAlias = hostResolver(), makeSshH
       state,
       primary,
       branches: refs.code === 0 ? parseRefs(refs.stdout) : { local: [], remote: [] },
+      // Dấu vân tay của mọi nhánh local/remote kèm commit nó trỏ tới: main di chuyển ở worktree khác hay fetch thì panel biết để tải lại Graph.
+      refsKey: refs.code === 0 ? createHash('sha1').update(refs.stdout).digest('hex') : null,
       stashes: stash.code === 0 ? parseStashes(stash.stdout) : [],
       remotes: remotes.code === 0 ? remotes.stdout.split('\n').filter(Boolean) : []
     }

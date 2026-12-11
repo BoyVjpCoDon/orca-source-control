@@ -101,4 +101,11 @@ test('scm.graph pages commits and resolves current, upstream and merge base', as
   const auto = await handlers['scm.graph']({ repo })
   assert.deepEqual(auto.filterRefs, ['refs/heads/feat', 'refs/remotes/origin/feat', 'refs/heads/main', 'refs/remotes/origin/main'])
   assert.equal(auto.baseTwin.id, 'refs/remotes/origin/main')
+
+  // main đi tiếp ở chỗ khác (HEAD, upstream, danh sách nhánh không đổi): refsKey phải đổi để panel tải lại Graph.
+  const before = (await handlers['scm.status']({})).repos[0].refsKey
+  await git(repo, ['update-ref', 'refs/heads/main', 'HEAD'])
+  const after = (await handlers['scm.status']({})).repos[0].refsKey
+  assert.match(before, /^[0-9a-f]{40}$/)
+  assert.notEqual(after, before)
 })

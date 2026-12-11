@@ -1058,7 +1058,7 @@
 
       const graphRepos = () => ((data && data.repos) || []).filter((r) => !r.error)
       const graphRepo = () => graphRepos().find((r) => r.path === graph.repo) || graphRepos()[0] || null
-      const repoKey = (r) => JSON.stringify([r.branch, r.oid, r.detached, r.upstream, r.ahead, r.behind, r.branches, r.state])
+      const repoKey = (r) => JSON.stringify([r.branch, r.oid, r.detached, r.upstream, r.ahead, r.behind, r.branches, r.refsKey, r.state])
       const isSynthetic = (vm) => vm.kind === 'incoming-changes' || vm.kind === 'outgoing-changes'
       const baseName = (p) => p.split(/[\\/]/).pop()
 
