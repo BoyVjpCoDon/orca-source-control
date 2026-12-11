@@ -19,6 +19,7 @@
         --radius: var(--orca-radius, 5px);
         --mono: var(--orca-font-mono, ui-monospace, 'SF Mono', Menlo, Consolas, monospace);
         /* gitDecoration.* (extensions/git/package.json) và scmGraph.* (scmHistory.ts) của VS Code, bản dark */
+        --badge-bg: #616161; --badge-fg: #f8f8f8;
         --git-added: #81b88b; --git-modified: #E2C08D; --git-deleted: #c74e39; --git-untracked: #73C991;
         --git-renamed: #73C991; --git-conflict: #e4676b;
         --scmGraph-foreground1: #FFB000; --scmGraph-foreground2: #DC267F; --scmGraph-foreground3: #994F00;
@@ -28,6 +29,7 @@
         --scmGraph-historyItemBaseRefColor: #EA5C00;
       }
       html.light {
+        --badge-bg: #c4c4c4; --badge-fg: #333333;
         --git-added: #587c0c; --git-modified: #895503; --git-deleted: #ad0707; --git-untracked: #007100;
         --git-renamed: #007100; --git-conflict: #ad0707;
         --scmGraph-historyItemRefColor: #1A85FF; --scmGraph-historyItemRemoteRefColor: #652D90;
@@ -105,7 +107,8 @@
       .rhead .branch { max-width: 45%; color: var(--muted); margin-left: 4px; }
       .rhead .branch .t { color: var(--fg); }
       .tools { display: flex; align-items: center; gap: 0; flex-shrink: 0; }
-      .badge { font-size: 11px; min-width: 18px; text-align: center; padding: 0 5px; border-radius: 999px; background: var(--soft); color: var(--fg); margin: 0 2px; }
+      /* Count badge như VS Code: tròn 16px, nền badge.background */
+      .badge { font-size: 11px; line-height: 16px; min-width: 16px; height: 16px; text-align: center; padding: 0 4px; border-radius: 8px; background: var(--badge-bg); color: var(--badge-fg); margin: 0 3px 0 2px; font-variant-numeric: tabular-nums; box-sizing: border-box; }
       .spin svg { animation: spin 1s linear infinite; }
       @keyframes spin { to { transform: rotate(360deg); } }
       @media (prefers-reduced-motion: reduce) { .spin svg { animation: none; } }
@@ -126,9 +129,6 @@
         border-radius: var(--radius);
         padding: 5px 8px;
       }
-      .msgbox { position: relative; }
-      .msgbox textarea { padding-right: 28px; }
-      .msgbox .ib.gen { position: absolute; top: 3px; right: 3px; }
       .validation { margin-top: 2px; padding: 4px 6px; font-size: 12px; border: 1px solid var(--modified); background: color-mix(in srgb, var(--modified) 15%, var(--bg)); border-radius: 0 0 var(--radius) var(--radius); }
       .commitrow { display: flex; margin: 6px 0 6px; }
       .commitrow button { background: var(--accent); color: var(--accent-fg); border: 0; padding: 4px 8px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; }
@@ -136,17 +136,22 @@
       .commitrow .main { flex: 1; border-radius: var(--radius) 0 0 var(--radius); }
       .commitrow .more { border-radius: 0 var(--radius) var(--radius) 0; border-left: 1px solid color-mix(in srgb, var(--accent-fg) 35%, transparent); padding: 4px 6px; }
 
-      .group { display: flex; align-items: center; gap: 4px; padding: 2px 2px 2px 0; font-size: 12px; font-weight: 600; border-radius: 4px; }
+      .group { display: flex; align-items: center; gap: 2px; min-height: 22px; padding: 0 2px 0 0; font-size: 13px; border-radius: 4px; cursor: pointer; user-select: none; }
+      .group .chev { display: inline-flex; color: var(--muted); }
+      .group.closed .chev svg { transform: rotate(-90deg); }
       .group:hover { background: var(--soft); }
       ul { list-style: none; margin: 0; padding: 0; }
       li .acts, .group .acts { display: none; flex-shrink: 0; }
       li:hover .acts, li:focus-within .acts, .group:hover .acts, .group:focus-within .acts { display: flex; }
-      li.file { display: flex; align-items: center; gap: 4px; padding: 0 2px 0 10px; border-radius: 4px; min-height: 22px; }
+      li.file { display: flex; align-items: center; gap: 4px; padding: 0 2px 0 27px; border-radius: 4px; min-height: 22px; }
+      .fi { width: 16px; height: 16px; flex-shrink: 0; margin-right: 2px; }
       li.file:hover { background: var(--soft); }
       li.file.sel { background: color-mix(in srgb, var(--accent) 28%, transparent); }
       li.file .fname { flex: 1; min-width: 0; cursor: pointer; user-select: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       li.file .dir { color: var(--muted); font-size: 11.5px; margin-left: 5px; }
-      li.file .st { width: 14px; text-align: center; font: 600 11px var(--mono); flex-shrink: 0; }
+      /* Chữ trạng thái như VS Code: sans semibold 12px trong ô 16px, cách mép phải 3px */
+      li.file .st, .hfile .st { width: 16px; margin-right: 3px; text-align: center; font: 600 12px var(--orca-font-sans, system-ui, sans-serif); flex-shrink: 0; }
+      li.file .st.dot { font-size: 9px; opacity: 0.6; }
       .st.M, .st.T { color: var(--git-modified); } .st.A { color: var(--git-added); } .st.U { color: var(--git-untracked); } .st.D { color: var(--git-deleted); } .st.R, .st.C { color: var(--git-renamed); } .st\! { color: var(--git-conflict); }
       li.file.del .fname { text-decoration: line-through; }
       pre.diff {
@@ -221,17 +226,17 @@
       .hfile { display: flex; align-items: center; height: 22px; padding-right: 4px; cursor: pointer; min-width: 0; font-size: 13px; }
       .hfile:hover { background: var(--soft); }
       .hfile .gc { display: flex; flex-shrink: 0; height: 22px; padding-left: 2px; }
-      .hfile .fname { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-left: 18px; }
+      .hfile .fname { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-left: 4px; }
+      .hfile .fi { margin-left: 18px; }
       .hfile .fname .dir { color: var(--muted); font-size: 11.5px; margin-left: 5px; }
-      .hfile .st { width: 14px; text-align: center; font: 600 11px var(--mono); flex-shrink: 0; }
       .hfile.del .fname > .nm { text-decoration: line-through; }
       .hdiff { margin-left: 30px; }
       .hmore { display: flex; align-items: center; height: 22px; color: var(--muted); font-size: 12px; gap: 4px; cursor: pointer; }
       .hmore .shimmer { flex: 1; height: 8px; margin-right: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--soft), var(--hover), var(--soft)); background-size: 200% 100%; animation: shimmer 1.2s linear infinite; }
       @keyframes shimmer { to { background-position: -200% 0; } }
       @media (prefers-reduced-motion: reduce) { .hmore .shimmer { animation: none; } }
-      .qi .chk { width: 14px; height: 14px; border: 1px solid var(--line); border-radius: 3px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; }
-      .qi .chk svg.i { width: 12px; height: 12px; }
+      .qi .chk, .qrow .chk { width: 14px; height: 14px; border: 1px solid var(--line); border-radius: 3px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; }
+      .qi .chk svg.i, .qrow .chk svg.i { width: 12px; height: 12px; }
       .qsep { font-size: 11px; color: var(--muted); padding: 4px 6px 2px; border-top: 1px solid var(--line); margin-top: 3px; }
 
       /* Menu (drill-down submenus, so it fits a narrow sidebar) */
@@ -251,13 +256,14 @@
       .menu .mi { display: flex; width: 100%; align-items: center; gap: 8px; border: 0; border-radius: 4px; padding: 4px 10px; font-size: 13px; text-align: left; }
       .menu .mi:hover:not(:disabled), .menu .mi:focus-visible { background: var(--accent); color: var(--accent-fg); outline: none; }
       .menu .mi .l { flex: 1; }
+      .menu:focus { outline: none; }
       .menu .mi .ck { width: 15px; display: inline-flex; flex-shrink: 0; }
       .commitrow .main.solo { border-radius: var(--radius); }
       li.file.folder { cursor: pointer; }
       li.file.folder .chev { display: inline-flex; color: var(--muted); }
       li.file.folder.closed .chev svg { transform: rotate(-90deg); }
       .repo.single { padding-top: 2px; }
-      .menu .mi.back { color: var(--muted); font-size: 12px; }
+      .menu .mi.open:not(:disabled) { background: var(--accent); color: var(--accent-fg); }
       .menu .sep { height: 1px; background: var(--line); margin: 4px 6px; }
 
       /* Quick pick / input box, like VS Code's */
@@ -281,11 +287,19 @@
       .qmsg { font-size: 12px; color: var(--danger); padding: 4px 2px 0; }
       .qhint { font-size: 11.5px; color: var(--muted); padding: 4px 2px 0; }
       .qlist { max-height: 60vh; overflow: auto; margin-top: 4px; }
+      .qrow { display: flex; align-items: center; gap: 6px; }
+      .qrow input { flex: 1; min-width: 0; }
+      .qrow .qall { cursor: pointer; }
+      .qrow .qcount { font-size: 11px; padding: 1px 6px; border-radius: 9px; background: var(--soft); color: var(--muted); white-space: nowrap; }
+      .qrow .ok { padding: 3px 10px; flex-shrink: 0; }
+      .qpbox.anchored { position: fixed; left: 0; right: 0; display: flex; flex-direction: column; min-height: 0; }
+      .qpbox.anchored .qlist { max-height: none; flex: 1; min-height: 0; }
       .qi { display: flex; align-items: center; gap: 6px; padding: 3px 6px; border-radius: 4px; cursor: pointer; font-size: 13px; min-width: 0; }
-      .qi.active { background: var(--accent); color: var(--accent-fg); }
+      .qi.active { background: color-mix(in srgb, var(--accent) 32%, transparent); }
+      .qi .noicon { width: 15px; flex-shrink: 0; }
       .qi .ql { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .qi .qd { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .qi.active .qd { color: inherit; opacity: 0.8; }
+      .qi.active .qd { color: var(--muted); }
       .qpbox .ask { margin: 2px 2px 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
       .qpbox .btns { display: flex; justify-content: flex-end; gap: 6px; }
       .qpbox .ok { background: var(--accent); border-color: var(--accent); color: #fff; }
@@ -330,7 +344,6 @@
         minus: '<path d="M5 12h14"/>',
         file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>',
         ignore: '<circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/>',
-        sparkle: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15v4"/><path d="M17 17h4"/>',
         filter: '<path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z"/>',
         current: '<circle cx="12" cy="12" r="3"/><path d="M3 12h6"/><path d="M15 12h6"/>',
         incoming: '<path d="M17 7 7 17"/><path d="M17 17H7V7"/>',
@@ -385,7 +398,6 @@
       let lastJson = ''
       let cloning = false
       let onlyChanged = false       // filter: hide clean repositories
-      const generating = new Map()  // repo -> agent writing its commit message
       const agents = new Map()      // agents in the focused workspace: terminal id or pane -> state
       const workingAgents = () => [...agents.values()].filter((s) => s === 'working').length
 
@@ -444,38 +456,6 @@
           render()
         }
       }
-      // An agent writes the message in its own terminal; we poll for it and fill the box for review.
-      async function generateMessage(repo) {
-        if (generating.has(repo.path)) { generating.delete(repo.path); return render() }
-        const total = repo.staged.length + repo.changes.length
-        if (!total) return showError('There are no changes to describe.')
-        let agent
-        try {
-          ({ agent } = await plugin.request('scm.generateMessage', { repo: repo.path }))
-        } catch (e) {
-          return showError(e.message || String(e))
-        }
-        generating.set(repo.path, agent)
-        render()
-        const until = Date.now() + 5 * 60_000
-        while (generating.has(repo.path)) {
-          await new Promise((r) => setTimeout(r, 2000))
-          if (!generating.has(repo.path)) break
-          if (Date.now() > until) {
-            generating.delete(repo.path)
-            showError(`${agent} didn't write a commit message within 5 minutes. Check its terminal.`)
-            break
-          }
-          try {
-            const { message } = await plugin.request('scm.readMessage', { repo: repo.path })
-            if (message) {
-              generating.delete(repo.path)
-              messages.set(repo.path, message)
-            }
-          } catch {}
-        }
-        render()
-      }
       function focusMessage(repo) {
         const d = [...document.querySelectorAll('[data-repo]')].find((x) => x.dataset.repo === repo.path)
         d && d.querySelector('textarea') && d.querySelector('textarea').focus()
@@ -483,67 +463,113 @@
 
       // ---------- menu ----------
 
+      // Menu như context menu của VS Code: submenu bung sang cạnh (phải nếu còn chỗ, không thì trái) khi rê chuột,
+      // bấm hoặc nhấn →; ← / Esc đóng submenu. `menuChain` là menu gốc rồi tới các tầng submenu đang mở.
       let menuEl = null
+      let menuChain = []
+      function closeMenuFrom(level) {
+        for (const m of menuChain.splice(level)) m.remove()
+        const parent = menuChain[level - 1]
+        if (parent) parent.querySelectorAll('.mi.open').forEach((b) => b.classList.remove('open'))
+      }
       function closeMenu() {
-        if (menuEl) menuEl.remove()
+        closeMenuFrom(0)
         menuEl = null
+      }
+      function focusFirstItem(m) {
+        const first = m.querySelector('.mi:not(:disabled)')
+        if (first) first.focus()
+      }
+      function buildMenu(list, level) {
+        const m = el('div', { className: 'menu', role: 'menu', tabIndex: -1 })
+        m.style.maxHeight = `${innerHeight - 12}px`
+        let lastSep = true
+        for (const it of list) {
+          if (it === '-') {
+            if (!lastSep) m.append(el('div', { className: 'sep' }))
+            lastSep = true
+            continue
+          }
+          if (!it || it.hidden) continue
+          lastSep = false
+          const b = el('button', { className: 'mi', type: 'button', disabled: !!it.disabled, role: it.checked != null ? 'menuitemcheckbox' : 'menuitem' },
+            el('span', { className: 'ck' }, it.checked ? icon('check') : null),
+            el('span', { className: 'l', textContent: it.label }), it.sub ? icon('right') : null)
+          if (it.sub) {
+            b.dataset.sub = '1'
+            b.setAttribute('aria-haspopup', 'menu')
+            const open = (focus) => {
+              if (b.classList.contains('open') && menuChain[level + 1]) { if (focus) focusFirstItem(menuChain[level + 1]); return }
+              closeMenuFrom(level + 1)
+              const sub = buildMenu(it.sub, level + 1)
+              document.body.append(sub)
+              menuChain.push(sub)
+              b.classList.add('open')
+              placeSubmenu(sub, b, m)
+              if (focus) focusFirstItem(sub)
+            }
+            b._openSub = open
+            let timer
+            b.addEventListener('mouseenter', () => { clearTimeout(timer); timer = setTimeout(() => open(false), 150) })
+            b.addEventListener('mouseleave', () => clearTimeout(timer))
+            b.addEventListener('click', () => open(true))
+          } else {
+            b.addEventListener('mouseenter', () => { if (menuChain.length > level + 1) closeMenuFrom(level + 1) })
+            b.addEventListener('click', () => { closeMenu(); it.run() })
+          }
+          m.append(b)
+        }
+        if (m.lastChild && m.lastChild.className === 'sep') m.lastChild.remove()
+        return m
+      }
+      function placeSubmenu(sub, item, parent) {
+        const r = item.getBoundingClientRect()
+        const pr = parent.getBoundingClientRect()
+        const w = sub.offsetWidth
+        const h = sub.offsetHeight
+        // Bên phải nếu vừa, không thì bên trái; sidebar hẹp quá (không bên nào vừa) thì nghiêng về bên rộng hơn
+        // và chỉ đè một phần menu cha, để mục đang mở vẫn thấy được.
+        const roomRight = innerWidth - 6 - pr.right
+        const roomLeft = pr.left - 6
+        let left
+        if (w <= roomRight + 2) left = pr.right - 2
+        else if (w <= roomLeft + 2) left = pr.left - w + 2
+        else left = roomRight >= roomLeft ? innerWidth - w - 6 : 6
+        sub.style.left = `${left}px`
+        sub.style.top = `${Math.max(6, Math.min(r.top - 5, innerHeight - h - 6))}px`
       }
       function openMenu(anchor, items) {
         closeMenu()
-        const m = el('div', { className: 'menu', role: 'menu' })
+        const m = buildMenu(items, 0)
         menuEl = m
-        const stack = []
-        const place = () => {
-          const r = anchor.getBoundingClientRect()
-          m.style.maxHeight = `${innerHeight - 12}px`
-          const w = m.offsetWidth
-          const h = m.offsetHeight
-          m.style.left = `${Math.max(6, Math.min(r.right - w, innerWidth - w - 6))}px`
-          m.style.top = `${r.bottom + 2 + h > innerHeight - 6 ? Math.max(6, r.top - h - 2) : r.bottom + 2}px`
-        }
-        const show = (list, label) => {
-          m.replaceChildren()
-          if (stack.length) {
-            const back = el('button', { className: 'mi back', type: 'button' }, icon('right', 'flip'), el('span', { className: 'l', textContent: label }))
-            back.firstChild.style.transform = 'rotate(180deg)'
-            back.addEventListener('click', () => { const prev = stack.pop(); show(prev.list, prev.label) })
-            m.append(back, el('div', { className: 'sep' }))
-          }
-          let lastSep = true
-          for (const it of list) {
-            if (it === '-') {
-              if (!lastSep) m.append(el('div', { className: 'sep' }))
-              lastSep = true
-              continue
-            }
-            if (!it || it.hidden) continue
-            lastSep = false
-            const b = el('button', { className: 'mi', type: 'button', disabled: !!it.disabled, role: it.checked != null ? 'menuitemcheckbox' : 'menuitem' },
-              el('span', { className: 'ck' }, it.checked ? icon('check') : null),
-              el('span', { className: 'l', textContent: it.label }), it.sub ? icon('right') : null)
-            b.addEventListener('click', () => {
-              if (it.sub) { stack.push({ list, label }); show(it.sub, it.label) } else { closeMenu(); it.run() }
-            })
-            m.append(b)
-          }
-          if (m.lastChild && m.lastChild.className === 'sep') m.lastChild.remove()
-          place()
-          const first = m.querySelector('.mi:not(.back):not(:disabled)')
-          if (first) first.focus()
-        }
+        menuChain = [m]
         document.body.append(m)
-        show(items, '')
+        const r = anchor.getBoundingClientRect()
+        const w = m.offsetWidth
+        const h = m.offsetHeight
+        m.style.left = `${Math.max(6, Math.min(r.right - w, innerWidth - w - 6))}px`
+        m.style.top = `${r.bottom + 2 + h > innerHeight - 6 ? Math.max(6, r.top - h - 2) : r.bottom + 2}px`
+        // Mở bằng chuột thì chưa mục nào sáng; phím mũi tên mới bắt đầu chọn.
+        m.focus()
       }
-      document.addEventListener('mousedown', (e) => { if (menuEl && !menuEl.contains(e.target)) closeMenu() }, true)
+      document.addEventListener('mousedown', (e) => { if (menuEl && !menuChain.some((m) => m.contains(e.target))) closeMenu() }, true)
       document.addEventListener('keydown', (e) => {
         if (!menuEl) return
-        const items = [...menuEl.querySelectorAll('.mi:not(:disabled)')]
-        const i = items.indexOf(document.activeElement)
-        if (e.key === 'Escape') { e.preventDefault(); closeMenu() }
-        else if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus() }
-        else if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus() }
-        else if (e.key === 'ArrowRight' && document.activeElement && document.activeElement.querySelector('.i') && !document.activeElement.classList.contains('back')) document.activeElement.click()
-        else if (e.key === 'ArrowLeft') { const back = menuEl.querySelector('.back'); if (back) back.click() }
+        const active = document.activeElement
+        const level = Math.max(0, menuChain.findIndex((m) => m === active || m.contains(active)))
+        const menu = menuChain[level]
+        const items = [...menu.querySelectorAll('.mi:not(:disabled)')]
+        const i = items.indexOf(active)
+        const back = () => {
+          const opener = menuChain[level - 1].querySelector('.mi.open')
+          closeMenuFrom(level)
+          if (opener) opener.focus()
+        }
+        if (e.key === 'Escape') { e.preventDefault(); level > 0 ? back() : closeMenu() }
+        else if (e.key === 'ArrowDown' && items.length) { e.preventDefault(); items[(i + 1) % items.length].focus() }
+        else if (e.key === 'ArrowUp' && items.length) { e.preventDefault(); items[(i <= 0 ? items.length : i) - 1].focus() }
+        else if (e.key === 'ArrowRight' && active && active._openSub) { e.preventDefault(); active._openSub(true) }
+        else if (e.key === 'ArrowLeft' && level > 0) { e.preventDefault(); back() }
       })
       addEventListener('blur', closeMenu)
       addEventListener('resize', closeMenu)
@@ -553,7 +579,8 @@
       // items: [{ label, description, icon, value }]. With `input: true` it is a text box
       // that resolves to the typed text ('' allowed unless `required`). Esc resolves null.
       // `multi: true`: checkbox, resolve mảng value; item `exclusive` (All/Auto) bỏ chọn các item khác. `{ separator }` là tiêu đề nhóm.
-      function quickPick({ title, placeholder, items = [], value = '', input = false, required = false, validate, hint, multi = false }) {
+      // `anchor`: nút mở picker; có thì picker hiện ngay dưới nút (dưới không đủ chỗ thì lật lên trên) thay vì mép trên panel.
+      function quickPick({ title, placeholder, items = [], value = '', input = false, required = false, validate, hint, multi = false, anchor }) {
         closeMenu()
         return new Promise((resolve) => {
           const box = el('div', { className: 'qpbox', role: 'dialog' })
@@ -561,7 +588,15 @@
           const inp = el('input', { type: 'text', placeholder: placeholder || '', value, spellcheck: false })
           const msg = el('div', { className: 'qmsg', hidden: true })
           const list = el('ul', { className: 'qlist', role: 'listbox' })
-          box.append(...[title ? el('div', { className: 'qtitle', textContent: title }) : null, inp, msg,
+          // Multi-select như QuickPick canSelectMany của VS Code: [☐ chọn hết] [ô nhập] [N Selected] [OK].
+          const real = items.filter((it) => !it.separator)
+          const allBox = el('span', { className: 'chk qall', title: 'Toggle all checkboxes', role: 'checkbox' })
+          const count = el('span', { className: 'qcount' })
+          const okBtn = el('button', { className: 'ok', type: 'button', textContent: 'OK' })
+          // Picker có mục loại trừ (All/Auto) thì không cần ô chọn hết.
+          const hasExclusive = real.some((it) => it.exclusive)
+          const inputRow = multi ? el('div', { className: 'qrow' }, hasExclusive ? null : allBox, inp, count, okBtn) : inp
+          box.append(...[title ? el('div', { className: 'qtitle', textContent: title }) : null, inputRow, msg,
             hint ? el('div', { className: 'qhint', textContent: hint }) : null, input ? null : list].filter(Boolean))
           let active = 0
           let shown = []
@@ -571,10 +606,21 @@
             resolve(v)
           }
           const check = (v) => (required && !v ? 'A value is required.' : v && validate ? validate(v) : null)
+          const anyIcon = items.some((it) => it.icon)
           const toggle = (it) => {
             it.picked = !it.picked
             if (it.picked) for (const x of items) if (x !== it && (it.exclusive || x.exclusive)) x.picked = false
             draw()
+          }
+          const accept = () => done(items.filter((x) => x.picked).map((x) => x.value))
+          if (multi) {
+            okBtn.addEventListener('click', accept)
+            allBox.addEventListener('mousedown', (e) => {
+              e.preventDefault()
+              const on = !real.every((x) => x.picked)
+              for (const x of real) x.picked = on
+              draw()
+            })
           }
           const draw = () => {
             if (input) {
@@ -582,6 +628,11 @@
               msg.textContent = err || ''
               msg.hidden = !err
               return
+            }
+            if (multi) {
+              const n = real.filter((x) => x.picked).length
+              count.textContent = `${n} Selected`
+              allBox.replaceChildren(n && n === real.length ? icon('check') : '')
             }
             const q = inp.value.trim().toLowerCase()
             shown = items.filter((it) => !it.separator && (!q || `${it.label} ${it.description || ''}`.toLowerCase().includes(q)))
@@ -595,7 +646,7 @@
               if (lastSep) { nodes.push(el('li', { className: 'qsep', textContent: lastSep })); lastSep = null }
               const li = el('li', { className: `qi${i === active ? ' active' : ''}`, role: 'option' },
                 multi ? el('span', { className: 'chk' }, it.picked ? icon('check') : null) : null,
-                it.icon ? icon(it.icon) : null,
+                it.icon ? icon(it.icon) : anyIcon ? el('span', { className: 'noicon' }) : null,
                 el('span', { className: 'ql', textContent: it.label }),
                 it.description ? el('span', { className: 'qd', textContent: it.description }) : null)
               li.dataset.i = i
@@ -616,7 +667,7 @@
                 const v = inp.value.trim()
                 const err = check(v)
                 if (err) { msg.textContent = err; msg.hidden = false } else done(v)
-              } else if (multi) done(items.filter((x) => x.picked).map((x) => x.value))
+              } else if (multi) accept()
               else if (shown[active]) done(shown[active].value)
             } else if (multi && e.key === ' ' && shown[active] && !inp.value) {
               e.preventDefault()
@@ -632,9 +683,21 @@
           document.addEventListener('keydown', onKey, true)
           document.body.append(overlay)
           draw()
+          if (anchor) placeNear(box, anchor)
           inp.focus()
           inp.select()
         })
+      }
+      function placeNear(box, anchor) {
+        // Nút header chỉ hiện khi rê chuột; nếu nó đã ẩn (kích thước 0) thì bám theo header của pane.
+        const r = (anchor.offsetParent ? anchor : anchor.closest('.pane-header') || anchor).getBoundingClientRect()
+        box.classList.add('anchored')
+        const below = innerHeight - r.bottom - 10
+        const above = r.top - 10
+        const down = box.offsetHeight <= below || below >= above
+        box.style.maxHeight = `${down ? below : above}px`
+        if (down) box.style.top = `${r.bottom + 4}px`
+        else box.style.bottom = `${innerHeight - r.top + 4}px`
       }
       const ask = (title, opts) => quickPick({ title, input: true, ...(opts || {}) })
 
@@ -1166,7 +1229,7 @@
       }
 
       // History Item Reference Picker (VP:1728-1859): All / Auto / ref đang chọn / theo nhóm.
-      async function pickGraphRefs(repo) {
+      async function pickGraphRefs(repo, anchor) {
         const cur = Array.isArray(graph.filter) ? graph.filter : []
         const desc = (r) => (r.category === 'remote branches' ? `Remote branch at ${r.revision.slice(0, 8)}` : r.category === 'tags' ? `Tag at ${r.revision.slice(0, 8)}` : r.revision.slice(0, 8))
         const items = [
@@ -1179,7 +1242,7 @@
           items.push({ separator: cat })
           for (const r of list) items.push({ label: r.name, description: desc(r), icon: REF_ICON[r.icon], value: r.id, picked: cur.includes(r.id) })
         }
-        const picked = await quickPick({ title: 'History Item References', placeholder: 'Select one/more history item references to view, type to filter', items, multi: true })
+        const picked = await quickPick({ title: 'History Item References', placeholder: 'Select one/more history item references to view, type to filter', items, multi: true, anchor })
         if (!picked) return
         const next = picked.includes('all') ? 'all' : picked.includes('auto') || !picked.length ? 'auto' : picked
         graph.filter = next
@@ -1209,13 +1272,13 @@
         const onBranch = !!repo.branch && !repo.detached
         const tools = []
         if (graphRepos().length > 1) {
-          tools.push(ib('repo', 'Repository', async () => {
-            const pick = await quickPick({ title: 'Select a repository', items: graphRepos().map((r) => ({ label: baseName(r.path), description: rel(r.path), icon: 'repo', value: r.path })) })
+          tools.push(ib('repo', 'Repository', async (b) => {
+            const pick = await quickPick({ title: 'Select a repository', items: graphRepos().map((r) => ({ label: baseName(r.path), description: rel(r.path), icon: 'repo', value: r.path })), anchor: b })
             if (pick && pick !== graph.repo) { graph.repo = pick; syncGraph() }
           }, baseName(repo.path)))
         }
         tools.push(
-          ib('branch', 'History Item Reference Picker', () => pickGraphRefs(repo), filterLabel()),
+          ib('branch', 'History Item Reference Picker', (b) => pickGraphRefs(repo, b), filterLabel()),
           ib('target', 'Go to Current History Item', goToCurrent),
           ib('fetch', 'Fetch From All Remotes', () => run(repo, 'fetchAll')),
           ib('arrowDown', 'Pull', () => run(repo, 'pull')),
@@ -1277,7 +1340,7 @@
             const slash = f.path.lastIndexOf('/')
             const fgc = el('span', { className: 'gc' })
             fgc.innerHTML = lanes
-            const frow = el('div', { className: `hfile${f.status === 'D' ? ' del' : ''}`, title: `${f.orig ? `${f.orig} → ` : ''}${f.path}`, tabIndex: 0 }, fgc,
+            const frow = el('div', { className: `hfile${f.status === 'D' ? ' del' : ''}`, title: `${f.orig ? `${f.orig} → ` : ''}${f.path}`, tabIndex: 0 }, fgc, iconImg(fileIconPath(f.path)) || '',
               el('span', { className: 'fname' }, el('span', { className: 'nm', textContent: f.path.slice(slash + 1) }), slash > 0 ? el('span', { className: 'dir', textContent: f.path.slice(0, slash) }) : null),
               el('span', { className: `st ${f.status}`, textContent: f.status }))
             frow.addEventListener('click', () => toggleGraphFileDiff(repo, vm, f))
@@ -1565,6 +1628,69 @@
         return pre
       }
 
+      // File icon theme: lấy theme đang bật trong Orca qua worker (scm.iconTheme), SVG tải theo lô rồi cache.
+      const iconTheme = { id: undefined, map: null, fileNames: {}, fileExtensions: {}, folderNames: {}, folderNamesExpanded: {} }
+      const iconData = new Map() // path icon -> data URI (null: không tải được)
+      const iconWanted = new Set()
+      let iconTimer = null
+      const lowerKeys = (o) => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [k.toLowerCase(), v]))
+      async function syncIconTheme(id) {
+        if (id === iconTheme.id) return
+        iconTheme.id = id
+        try {
+          const { map } = id ? await plugin.request('scm.iconTheme', {}) : { map: null }
+          Object.assign(iconTheme, { map, fileNames: lowerKeys(map?.fileNames), fileExtensions: lowerKeys(map?.fileExtensions), folderNames: lowerKeys(map?.folderNames), folderNamesExpanded: lowerKeys(map?.folderNamesExpanded) })
+        } catch {
+          iconTheme.map = null
+        }
+        iconData.clear()
+        render()
+        renderGraph()
+      }
+      function fileIconPath(p) {
+        const m = iconTheme.map
+        if (!m) return null
+        const name = fileName(p).toLowerCase()
+        if (iconTheme.fileNames[name]) return iconTheme.fileNames[name]
+        const parts = name.split('.')
+        for (let i = 1; i < parts.length; i++) {
+          const ext = parts.slice(i).join('.')
+          if (iconTheme.fileExtensions[ext]) return iconTheme.fileExtensions[ext]
+        }
+        return m.file
+      }
+      function folderIconPath(name, open) {
+        const m = iconTheme.map
+        if (!m) return null
+        const key = name.split('/').pop().toLowerCase()
+        return (open ? iconTheme.folderNamesExpanded[key] || m.folderOpen : iconTheme.folderNames[key] || m.folder) || null
+      }
+      // <img> 16px; chưa có SVG thì để ô trống và xin worker cả lô ở lượt sau.
+      function iconImg(src) {
+        if (!src) return null
+        const data = iconData.get(src)
+        if (data) return el('img', { className: 'fi', src: data, alt: '' })
+        if (data === undefined && !iconWanted.has(src)) {
+          iconWanted.add(src)
+          clearTimeout(iconTimer)
+          iconTimer = setTimeout(loadIcons, 0)
+        }
+        return el('span', { className: 'fi' })
+      }
+      async function loadIcons() {
+        const paths = [...iconWanted]
+        iconWanted.clear()
+        if (!paths.length) return
+        try {
+          const { icons } = await plugin.request('scm.icons', { paths })
+          for (const p of paths) iconData.set(p, icons[p] || null)
+        } catch {
+          for (const p of paths) iconData.set(p, null)
+        }
+        render()
+        renderGraph()
+      }
+
       // View & Sort (SVP:916-952): list sort theo path (mặc định) / name / status; tree: folder trước, gộp folder một con.
       const view = Object.assign({ mode: 'list', sort: 'path' }, storeGet('scm.view', {}))
       const setView = (patch) => { Object.assign(view, patch); storeSet('scm.view', view); render() }
@@ -1603,6 +1729,7 @@
         return finish(root)
       }
       const closedFolders = new Set() // `${repo}|${kind}|${folder}`
+      const closedGroups = new Set() // `${repo}|${kind}`
 
       function fileGroup(repo, title, files, kind, alwaysShow = false) {
         if (!files.length && !alwaysShow) return null
@@ -1634,7 +1761,13 @@
             ib('plus', 'Stage All Changes', () => run(repo, 'stage'))
           )
         }
-        const head = el('div', { className: 'group' }, el('span', { className: 'grow', textContent: title }), acts, el('span', { className: 'badge', textContent: String(files.length) }))
+        const groupKey = `${repo.path}|${kind}`
+        const groupOpen = !closedGroups.has(groupKey)
+        const head = el('div', { className: `group${groupOpen ? '' : ' closed'}`, tabIndex: 0 }, icon('chevron', 'chev'), el('span', { className: 'grow', textContent: title }), acts, el('span', { className: 'badge', textContent: String(files.length) }))
+        const toggleGroup = () => { groupOpen ? closedGroups.add(groupKey) : closedGroups.delete(groupKey); render() }
+        head.addEventListener('click', (e) => { if (!e.target.closest('button')) toggleGroup() })
+        head.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target === head) toggleGroup() })
+        if (!groupOpen) return el('div', {}, head)
         const list = el('ul')
         const group = `${repo.path}|${kind}`
         const picked = (f) => (selection.group === group && selection.paths.has(f.path) && selection.paths.size > 1
@@ -1681,12 +1814,12 @@
           }
           const sel = selection.group === group && selection.paths.has(f.path)
           const row = el('li', { className: `file${isStruck(f) ? ' del' : ''}${sel ? ' sel' : ''}` })
-          if (depth != null) row.style.paddingLeft = `${10 + depth * 8 + 16}px`
+          if (depth != null) row.style.paddingLeft = `${8 + depth * 8 + 19}px` // thẳng tên folder (chevron 15 + gap 4)
           row.addEventListener('contextmenu', (e) => {
             e.preventDefault()
             openMenu({ getBoundingClientRect: () => ({ left: e.clientX, right: e.clientX + 200, top: e.clientY, bottom: e.clientY }) }, fileMenu(repo, f, staged, slot, kind, picked(f)))
           })
-          row.append(name, fa, el('span', { className: `st ${f.status}`, textContent: f.status, title: statusText(f) }))
+          row.append(iconImg(fileIconPath(f.path)) || '', name, fa, el('span', { className: `st ${f.status}`, textContent: f.status, title: statusText(f) }))
           list.append(row, slot)
         }
         // Folder ở tree mode: action giống nhóm nhưng chỉ cho file trong folder (scm/resourceFolder/context).
@@ -1701,8 +1834,11 @@
           if (staged) fa.append(ib('minus', 'Unstage Changes', () => run(repo, 'unstage', { paths })))
           else if (kind === 'conflicts') fa.append(ib('plus', 'Stage Changes', () => stageFiles(repo, paths, kind)))
           else fa.append(ib('discard', 'Discard Changes', () => discardFiles(repo, all)), ib('plus', 'Stage Changes', () => stageFiles(repo, paths, kind)))
-          const row = el('li', { className: 'file folder', tabIndex: 0 }, icon('chevron', 'chev'), el('span', { className: 'fname', textContent: node.name, title: node.path }), fa)
-          row.style.paddingLeft = `${10 + depth * 8}px`
+          // Dấu chấm màu như decoration của folder trong VS Code: màu của thay đổi "nặng" nhất bên trong.
+          const worst = ['!', 'D', 'M', 'T', 'A', 'R', 'C', 'U'].find((st) => all.some((f) => f.status === st)) || 'M'
+          const row = el('li', { className: 'file folder', tabIndex: 0 }, icon('chevron', 'chev'), iconImg(folderIconPath(node.name, open)) || '',
+            el('span', { className: 'fname', textContent: node.name, title: node.path }), fa, el('span', { className: `st dot ${worst}`, textContent: '●' }))
+          row.style.paddingLeft = `${8 + depth * 8}px`
           if (!open) row.classList.add('closed')
           const toggle = () => { open ? closedFolders.add(key) : closedFolders.delete(key); render() }
           row.addEventListener('click', (e) => { if (!e.target.closest('button')) toggle() })
@@ -1920,16 +2056,14 @@
         }
 
         const box = el('textarea', {
-          placeholder: generating.has(repo.path) ? `Waiting for ${generating.get(repo.path)} to write a message…` : `Message (${MOD}Enter to commit on "${branchLabel}")`,
+          placeholder: `Message (${MOD}Enter to commit on "${branchLabel}")`,
           value: messages.get(repo.path) || '', rows: 1
         })
         const grow = () => { box.style.height = 'auto'; box.style.height = `${Math.min(200, Math.max(30, box.scrollHeight + 2))}px` }
         box.addEventListener('input', () => { messages.set(repo.path, box.value); grow() })
         box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); commit(repo) } })
         requestAnimationFrame(grow)
-        const gen = generating.has(repo.path)
-        body.append(el('div', { className: 'msgbox' }, box,
-          ib('sparkle', gen ? `Waiting for ${generating.get(repo.path)}… (click to stop waiting)` : 'Generate Commit Message with an Agent', () => generateMessage(repo), null, `gen${gen ? ' spin' : ''}`)),
+        body.append(box,
           repo.tooMany ? el('div', { className: 'validation', textContent: `Too many changes were detected. Only the first ${data.statusLimit} changes will be shown below.` }) : '',
           actionButtonView(repo))
 
@@ -2085,6 +2219,7 @@
           data = next
           render()
           syncGraph()
+          syncIconTheme(next.iconTheme ?? null)
         } catch (e) {
           showError(`The worker didn't answer: ${e.message || e}`)
         } finally {

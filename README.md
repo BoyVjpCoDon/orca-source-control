@@ -12,4 +12,4 @@ orca plugin validate .
 orca plugin dev load .
 ```
 
-Shortcut: `Mod+Alt+G` opens the panel. Settings: repository scan depth, auto fetch, the agent that writes commit messages.
+Shortcut: `Mod+Alt+G` opens the panel. Settings: repository scan depth, auto fetch.

@@ -418,7 +418,6 @@ test('auto fetch is opt-in and picks up remote commits', async () => {
   const handlers = {}
   const commands = {}
   const bar = []
-  const agentCalls = []
   activate({
     log() {},
     panels: { handle: (name, fn) => { handlers[name] = fn }, post() {} },
@@ -426,7 +425,6 @@ test('auto fetch is opt-in and picks up remote commits', async () => {
     host: {
       async call(method, params) {
         if (method === 'statusBar.update') return bar.push(params)
-        if (method === 'agent.launch') return agentCalls.push(params)
         if (method === 'workspace.readContext') return { workspaceId: 'w', displayName: 'ws', branch: '' }
         if (method === 'workspace.list') return { workspaces: [{ id: 'w', kind: 'folder', name: 'ws', path: path.join(root, 'ws'), branch: null, hostId: null }] }
         if (method === 'settings.get') return { settings: { autoFetchMinutes: minutes } }
@@ -463,17 +461,4 @@ test('auto fetch is opt-in and picks up remote commits', async () => {
   assert.equal(bar.at(-1).visible, true)
   assert.match(await commands['scm.summary'](), /^r {2}main {2}1 changed, 1↓ 0↑$/)
 
-  // Commit message from an agent: launch with the file path in the prompt, then read it back once.
-  const launched = await handlers['scm.generateMessage']({ repo })
-  assert.equal(launched.agent, 'claude')
-  const call = agentCalls.at(-1)
-  assert.equal(call.workspaceId, 'w')
-  const file = /write only the message to this file and nothing else: (.+)/i.exec(call.prompt)[1]
-  assert.ok(file.startsWith(path.join(repo, '.git')))
-  assert.equal((await handlers['scm.readMessage']({ repo })).message, null)
-  await writeFile(file, 'feat: add b\n\nbody\n')
-  const { utimes } = await import('node:fs/promises')
-  await utimes(file, new Date(Date.now() - 5000), new Date(Date.now() - 5000))
-  assert.equal((await handlers['scm.readMessage']({ repo })).message, 'feat: add b\n\nbody')
-  assert.equal((await handlers['scm.readMessage']({ repo })).message, null) // removed after reading
 })

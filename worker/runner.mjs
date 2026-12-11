@@ -2,7 +2,7 @@
 // Lệnh SSH chỉ ghép từ text cố định + từng tham số được single-quote POSIX (`shq`), nên input
 // từ panel không bao giờ thành cú pháp shell ở máy remote.
 import { execFile, spawn } from 'node:child_process'
-import { access, appendFile, lstat, mkdir, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
+import { access, appendFile, lstat, mkdir, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
 const MAX_OUTPUT = 32 * 1024 * 1024 // trần cứng cho stdout; vượt thì báo `truncated`, không cắt im lặng
@@ -130,14 +130,6 @@ export function localHost() {
       if (current.split(/\r?\n/).includes(line)) return 'present'
       await appendFile(file, `${current && !current.endsWith('\n') ? '\n' : ''}${line}\n`)
       return 'added'
-    },
-    // Nội dung file khi nó đã đứng yên ít nhất `minAgeMs` (agent ghi xong), rồi xoá; chưa có thì null.
-    async takeSettledFile(file, minAgeMs) {
-      const st = await stat(file).catch(() => null)
-      if (!st || !st.isFile() || Date.now() - st.mtimeMs < minAgeMs) return null
-      const text = await readFile(file, 'utf8')
-      await rm(file, { force: true })
-      return text
     }
   }
   return host
@@ -171,12 +163,6 @@ const SH = {
     'if [ -f "$f" ] && grep -qxF -- "$line" "$f"; then echo present; exit 0; fi',
     'if [ -s "$f" ] && [ -n "$(tail -c 1 "$f")" ]; then printf "\\n" >> "$f"; fi',
     'printf "%s\\n" "$line" >> "$f" && echo added'
-  ].join('\n'),
-  takeSettledFile: [
-    '[ -f "$1" ] || exit 0',
-    'm=$(stat -c %Y -- "$1" 2>/dev/null || stat -f %m -- "$1")',
-    '[ $(( $(date +%s) - m )) -ge "$2" ] || exit 0',
-    'printf "ok\\n"; cat -- "$1"; rm -f -- "$1"'
   ].join('\n')
 }
 
@@ -248,10 +234,6 @@ export function sshHost(alias, { sshCommand = 'ssh' } = {}) {
       if (out === 'notfile') throw fail('action_failed', `${path.posix.basename(file)} is not a regular file.`)
       if (out !== 'added' && out !== 'present') throw fail('action_failed', `Could not write ${path.posix.basename(file)}.`)
       return out
-    },
-    async takeSettledFile(file, minAgeMs) {
-      const { stdout } = await sh(SH.takeSettledFile, [file, String(Math.ceil(minAgeMs / 1000))])
-      return stdout.startsWith('ok\n') ? stdout.slice(3) : null
     }
   }
   return host

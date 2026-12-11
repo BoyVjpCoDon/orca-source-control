@@ -3,7 +3,7 @@
 // trên máy này. Nhờ vậy test kiểm được quote của từng tham số mà không cần server thật.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { chmod, mkdtemp, mkdir, readFile, realpath, utimes, writeFile } from 'node:fs/promises'
+import { chmod, mkdtemp, mkdir, readFile, realpath, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import activate, { git } from './main.mjs'
@@ -53,7 +53,7 @@ test('hostResolver maps ssh and runtime host ids to aliases', async () => {
   assert.equal(await aliasFor('ssh:missing'), undefined)
 })
 
-test('SSH workspace: scan, status, stage, hunk, commit, .gitignore and message file', async () => {
+test('SSH workspace: scan, status, stage, hunk, commit, .gitignore, trash and diff tab', async () => {
   const root = await realpath(await mkdtemp(path.join(tmpdir(), "scm ssh '")))
   const sshCommand = await fakeSsh(await mkdtemp(path.join(tmpdir(), 'scm-bin-')))
   // `gio trash` giả trên "remote": chuyển file sang một thư mục tạm.
@@ -113,14 +113,6 @@ test('SSH workspace: scan, status, stage, hunk, commit, .gitignore and message f
   await handlers['scm.run']({ repo, action: 'ignore', pattern: "*.log 'x'" })
   await handlers['scm.run']({ repo, action: 'ignore', pattern: "*.log 'x'" })
   assert.equal(await readFile(path.join(repo, '.gitignore'), 'utf8'), "*.log 'x'\n")
-
-  // File message của agent: chỉ đọc khi đã đứng yên, rồi xoá.
-  const msgFile = path.join(repo, '.git', 'ORCA_COMMIT_MSG')
-  await writeFile(msgFile, 'from agent\n')
-  const old = new Date(Date.now() - 5000)
-  await utimes(msgFile, old, old)
-  assert.equal((await handlers['scm.readMessage']({ repo })).message, 'from agent')
-  assert.equal((await handlers['scm.readMessage']({ repo })).message, null)
 
   // Discard untracked vào thùng rác qua `gio trash` (ở đây là script giả chuyển file sang một thư mục).
   await writeFile(path.join(repo, 'junk.tmp'), 'x')

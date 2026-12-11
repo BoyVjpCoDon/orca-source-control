@@ -6,6 +6,7 @@
 // paths and names that are checked against git itself.
 import path from 'node:path'
 import { MAX_REPOS, hostResolver, localHost, runOrcaJson, sshHost } from './runner.mjs'
+import { iconThemeReader } from './icons.mjs'
 
 const MAX_DIFF = 200_000
 // VS Code dùng git.statusLimit 10000; ở đây thấp hơn để một repo vẫn nằm dưới trần 1 MiB của panel ↔ worker.
@@ -231,7 +232,7 @@ export function safeRelPath(repo, p, P = path) {
   return abs.startsWith(repo + P.sep)
 }
 
-export default function activate(orca, { resolveAlias = hostResolver(), makeSshHost = sshHost } = {}) {
+export default function activate(orca, { resolveAlias = hostResolver(), makeSshHost = sshHost, iconTheme = iconThemeReader() } = {}) {
   let knownRepos = new Set()
   let root = null // the focused folder, for Clone
   let workspaceId = null // ...and its Orca id, for editor.open
@@ -331,7 +332,7 @@ export default function activate(orca, { resolveAlias = hostResolver(), makeSshH
     autoFetch(repos, Number(autoFetchMinutes) || 0)
     lastPanelPoll = Date.now()
     updateStatusBar(workspace, found, repos)
-    return { workspace, root, repos, truncated: found.length >= MAX_REPOS, statusLimit: STATUS_LIMIT, trash: await canTrash(h) }
+    return { workspace, root, repos, truncated: found.length >= MAX_REPOS, statusLimit: STATUS_LIMIT, trash: await canTrash(h), iconTheme: (await iconTheme.current())?.id ?? null }
   })
 
   // ---------- status bar ----------
@@ -743,41 +744,6 @@ export default function activate(orca, { resolveAlias = hostResolver(), makeSshH
   })
 
   // The branch's last commits, or with `path` that file's history (following renames).
-  // ---------- commit message from an agent ----------
-  // The agent (setting "commitAgent", needs agent:launch) starts in a new terminal of this workspace and
-  // writes only a message file inside .git; the panel polls scm.readMessage and fills the commit box,
-  // so the person still reviews and commits.
-  async function messageFile(repo) {
-    const r = await gitIn(repo, ['rev-parse', '--git-path', 'ORCA_COMMIT_MSG'])
-    if (r.code !== 0) throw fail('action_failed', 'Not a Git repository.')
-    return host.path.resolve(repo, r.stdout.trim())
-  }
-  orca.panels.handle('scm.generateMessage', async ({ repo } = {}) => {
-    checkRepo(repo)
-    if (!workspaceId) throw fail('unavailable', 'Orca cannot tell which workspace this folder is.')
-    const file = await messageFile(repo)
-    await host.rm(file)
-    const { commitAgent } = await readSettings()
-    const agent = typeof commitAgent === 'string' && /^[a-z0-9-]{1,40}$/.test(commitAgent) ? commitAgent : 'claude'
-    const prompt = [
-      `Write a Git commit message for the repository at ${repo}.`,
-      `Describe the staged changes (git -C "${repo}" diff --cached). If nothing is staged, describe all uncommitted changes (git -C "${repo}" status and git -C "${repo}" diff).`,
-      `Match the style of the recent subjects (git -C "${repo}" log -n 15 --format=%s): a short subject line, then a blank line and a brief body only if it helps.`,
-      `Write only the message to this file and nothing else: ${file}`,
-      'Do not commit, stage, push or change any other file. Stop once the file is written.'
-    ].join('\n')
-    await orca.host.call('agent.launch', { workspaceId, agent, prompt })
-    return { agent }
-  })
-  // The message once the agent has written it (left alone for a second, so it is complete); then removed.
-  orca.panels.handle('scm.readMessage', async ({ repo } = {}) => {
-    checkRepo(repo)
-    const file = await messageFile(repo)
-    const raw = await host.takeSettledFile(file, 1000)
-    const text = raw == null ? '' : raw.trim().slice(0, 20_000)
-    return { message: text || null }
-  })
-
   orca.panels.handle('scm.log', async ({ repo, limit = 50, path: file } = {}) => {
     checkRepo(repo)
     if (file != null) checkPaths(repo, [file])
@@ -927,6 +893,13 @@ export default function activate(orca, { resolveAlias = hostResolver(), makeSshH
     const r = await gitIn(repo, ['grep', '--no-index', '-l', '-E', '^(<{7}|>{7})( |$)', '--', ...paths])
     return { paths: r.code === 0 ? r.stdout.split('\n').filter(Boolean) : [] }
   })
+
+  // Icon theme đang bật trong Orca (icons.mjs): bảng map trước, SVG theo từng lô panel cần.
+  orca.panels.handle('scm.iconTheme', async () => {
+    const theme = await iconTheme.current()
+    return theme ? { id: theme.id, map: theme.map } : { id: null, map: null }
+  })
+  orca.panels.handle('scm.icons', async ({ paths } = {}) => ({ icons: await iconTheme.icons(paths) }))
 
   orca.panels.handle('scm.tags', async ({ repo } = {}) => {
     checkRepo(repo)

@@ -10,6 +10,7 @@ VS Code-style Source Control is an Orca plugin (`vscode-scm`): a sidebar that co
 | --- | --- |
 | `orca-plugin.json` | Manifest. The **only** place the version number lives. |
 | `worker/main.mjs` | Trusted worker: finds the repositories, runs `git` with fixed argument lists, keeps the status bar item. |
+| `worker/icons.mjs` | Reads the file icon theme selected in Orca (read-only, from Orca's own settings: there is no host API) so the panel shows the same icons. |
 | `worker/runner.mjs` | Where git runs: `spawn('git')` for local repositories, `ssh <alias> git …` for SSH workspaces. |
 | `worker/*.test.mjs` | End-to-end tests against real temporary repositories (SSH path through a fake `ssh`). |
 | `panel/index.html` | Sidebar panel (plain HTML/JS, no build step). |
@@ -37,12 +38,11 @@ orca plugin logs local.vscode-scm
 - **SSH: every argument is quoted on its own.** For a workspace on an SSH host the worker runs `ssh <alias> <command>`, where `<command>` is built only from fixed text plus POSIX single-quoted arguments (`shq`). Never splice panel input into the command unquoted, and never let it become the alias (the alias comes from `orca host list`).
 - **Git never prompts or opens an editor** (`GIT_TERMINAL_PROMPT=0`, `GIT_EDITOR=true`, ssh `BatchMode=yes`), so nothing hangs on input nobody can see.
 - **No hard reset and no force push without a lease.** Reset is soft or mixed; force push is `--force-with-lease`. Destructive actions ask in the panel first. `window.confirm()` is ignored in Orca's sandboxed panel, so use the panel's own `confirm()` dialog.
-- **The agent never commits for the person.** *Generate Commit Message* asks the agent to write only `.git/ORCA_COMMIT_MSG`; the panel puts it in the message box for review.
 - **No tracking, analytics or network calls** of our own. Only `git` (and `ssh` to reach an SSH workspace) talks to the network.
 - **Panel ↔ worker answers stay under 1 MiB.** Page everything (graph 50 commits per page, status capped with a warning).
 - **When VS Code has a bug or an odd spot:** fix it if the fix is simple; otherwise keep VS Code's behavior. The goal is to match VS Code, not to improve it.
 - **No minified or obfuscated code.**
-- **Keep access small.** Today: `workspace:read`, `workspace:write` (`editor.open`), `agent:read`, `agent:launch` (Generate Commit Message), `settings:own`. Adding a capability, panel, command or a higher `execution` makes every user approve the update again.
+- **Keep access small.** Today: `workspace:read`, `workspace:write` (`editor.open`), `agent:read` (warn before committing while an agent works), `settings:own`. Adding a capability, panel, command or a higher `execution` makes every user approve the update again.
 - **`engines.orca` must cover every host method we call.** `orca plugin validate` warns when it doesn't.
 
 ## Commits
