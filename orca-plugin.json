@@ -1,0 +1,157 @@
+{
+  "manifestVersion": 2,
+  "execution": "trusted-worker",
+  "id": "vscode-scm",
+  "name": "VS Code-style Source Control",
+  "version": "0.1.0",
+  "description": "Source Control sidebar modelled on VS Code's: commit box with Staged/Changes on top, commit Graph below. Works for local folders and for workspaces on SSH hosts (git runs over ssh).",
+  "license": "MIT",
+  "icon": "assets/icon.png",
+  "engines": {
+    "orca": ">=1.4.248"
+  },
+  "pluginApi": 1,
+  "main": "worker/main.mjs",
+  "contributes": {
+    "panels": [
+      {
+        "id": "scm",
+        "title": "Source Control",
+        "icon": "branch",
+        "entry": "panel/index.html"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "scm",
+        "text": "Git",
+        "icon": "branch",
+        "tooltip": "Git Source Control",
+        "command": "scm.summary"
+      }
+    ],
+    "commands": [
+      {
+        "id": "scm.summary",
+        "title": "Git: Show repository summary"
+      },
+      {
+        "id": "scm.openPanel",
+        "title": "Source Control: Show Panel"
+      }
+    ],
+    "settings": [
+      {
+        "key": "scanDepth",
+        "title": "Repository scan depth",
+        "description": "How many folder levels below the opened folder to look for Git repositories (0-8). node_modules, build folders and hidden folders are skipped.",
+        "type": "number",
+        "default": 3
+      },
+      {
+        "key": "autoFetchMinutes",
+        "title": "Auto fetch (minutes)",
+        "description": "Fetch every repository that has a remote this often while the panel is open, so incoming commits show up. 0 turns it off.",
+        "type": "number",
+        "default": 0
+      },
+      {
+        "key": "commitAgent",
+        "title": "Agent for commit messages",
+        "description": "The agent that writes a commit message when you choose Generate Commit Message. It opens in a new terminal of this workspace.",
+        "type": "string",
+        "enum": [
+          "claude",
+          "codex",
+          "gemini",
+          "opencode",
+          "cursor",
+          "copilot",
+          "droid",
+          "kiro",
+          "qwen-code",
+          "kimi",
+          "pi",
+          "grok",
+          "devin",
+          "hermes",
+          "antigravity",
+          "codebuddy",
+          "qoder",
+          "qoder-cn",
+          "opencode2",
+          "mimo-code",
+          "omp",
+          "prime-agent",
+          "muse",
+          "zcode",
+          "dsh",
+          "jcode"
+        ],
+        "enumLabels": [
+          "Claude Code",
+          "Codex",
+          "Gemini CLI",
+          "OpenCode",
+          "Cursor CLI",
+          "GitHub Copilot CLI",
+          "Droid",
+          "Kiro",
+          "Qwen Code",
+          "Kimi",
+          "Pi",
+          "Grok",
+          "Devin",
+          "Hermes Agent",
+          "Antigravity",
+          "CodeBuddy",
+          "Qoder",
+          "Qoder (CN)",
+          "OpenCode 2",
+          "MiMo Code",
+          "oh-my-pi",
+          "Prime Agent",
+          "Muse",
+          "ZCode",
+          "dsh",
+          "jcode"
+        ],
+        "default": "claude"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "scm.openPanel",
+        "key": "Mod+Alt+G"
+      }
+    ],
+    "customEditors": [
+      {
+        "id": "diff",
+        "title": "Diff",
+        "extensions": [
+          ".scmdiff"
+        ],
+        "entry": "editor/diff.html",
+        "frame": "isolated"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "workspace:read"
+    },
+    {
+      "kind": "workspace:write"
+    },
+    {
+      "kind": "agent:read"
+    },
+    {
+      "kind": "agent:launch"
+    },
+    {
+      "kind": "settings:own"
+    }
+  ]
+}

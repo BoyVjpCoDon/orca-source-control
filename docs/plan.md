@@ -54,3 +54,32 @@ Tài liệu đã rút từ VS Code (mọi dòng có file:line): [vscode-scm-chan
 - Chạy `orca --version`, `orca host list --json`, `orca environment list --json` để biết `hostId` của `svbantru` và cách map sang alias SSH `svbantru`.
 - Kiểm `Mod+Alt+G` không đụng phím của Orca.
 - Clone lại 3 nguồn tham khảo ở trên vào thư mục tạm nếu cần đọc code.
+
+## Tiến độ (2026-12-11)
+
+| # | Trạng thái | Đã verify |
+| --- | --- | --- |
+| 0 | Xong | 6 test cũ của rekanara xanh; `orca plugin validate .` không lỗi/cảnh báo |
+| 1 | Xong | Test SSH qua `ssh` giả (quote tham số có `'`, `$()`, khoảng trắng; hunk qua stdin; Trash qua `gio`); runner chạy thật tới `svbantru` (chỉ đọc: scan + `git status` ở `~/workspace`); `dev request scm.status` local trong Orca |
+| 2 | Xong | 11 test layout port từ VS Code + 1 test root commit + 1 test SVG; test worker `scm.graph` (phân trang, current/upstream/merge base, filter); ảnh Orca và ảnh preview repo có merge/incoming/outgoing |
+| 3 | Xong | Ảnh `shot`: Changes trên, Graph dưới, sash kéo được, header thu gọn được (lưu ở `localStorage`) |
+| 4 | Xong | Ảnh `shot` 1 repo (không header, sort theo path, untracked xen kẽ) và harness nhiều repo + tree view |
+| 5 | Xong | Test worker: conflict marker, Continue Merge với message trống, Trash; harness kiểm menu file/graph không lỗi JS |
+| 6 | Xong (local) | `scm.openDiffTab` mở tab `.scmdiff` thật trong Orca; ảnh editor 2 cột; đường SSH chỉ có test qua `ssh` giả |
+
+Chưa verify: một workspace SSH thật trong Orca (hiện Orca không có workspace nào trên `svbantru`, nên `scm.status` qua Orca và `editor.open` file remote chưa chạy thật).
+
+## Chênh lệch so với VS Code
+
+| Chỗ | VS Code | Ở đây | Lý do |
+| --- | --- | --- | --- |
+| Giới hạn status | `git.statusLimit` 10000 | 5000/repo | Trần 1 MiB panel ↔ worker |
+| Cảnh báo "Too many changes" | Popup dưới ô message khi focus | Dòng cảnh báo cố định dưới ô message | Ô message là textarea, không có widget validation |
+| Hover commit trong Graph | Hover rich (avatar, link, nút) | `title` nhiều dòng | Đơn giản; nội dung giống nhau |
+| Open Changes (commit, Incoming/Outgoing, Compare) | Multi-diff editor | Hộp thoại diff unified | Orca không có diff editor; tab 2 cột hiện chỉ cho file trong Changes ("Open Changes in Editor Tab") |
+| Open File (HEAD) | Editor chỉ đọc | Hộp thoại chỉ đọc | Không mở được nội dung ảo |
+| Open Containing Folder, Reveal in Explorer View, Share ▸, kéo commit vào chat, "Outdated" badge, Graph View as Tree | Có | Không có | Không có host API / ngoài phạm vi các bước |
+| Diff tab | Mọi repo | Chỉ khi `.git` nằm trong workspace | `editor.open` chỉ nhận path trong workspace; linked worktree có git dir ở ngoài |
+| Discard untracked vào Trash | `workspace.fs` trash | macOS 15 `/usr/bin/trash`, SSH `gio trash`; không có thì xoá hẳn và nói rõ trong hộp thoại | Không có API trash trong worker |
+| Smart commit Yes / Always / Never, rebase-message validation | Có | Giữ hộp thoại một nút của rekanara; chưa có validation rebase | Không nằm trong bước 4-5 |
+| Thêm của rekanara | Không có | Giữ: Clone, lọc repo, Collapse/Expand ở chế độ nhiều repo; banner Abort merge/rebase; hunk stage/discard trong diff inline; File History, Blame, Copy Relative Path; Generate Commit Message | Không cản giao diện VS Code, bỏ thì mất chức năng |

@@ -1,0 +1,150 @@
+// node --test worker/*.test.mjs
+// Đường SSH chạy qua một `ssh` giả: bỏ các option, rồi chạy đúng chuỗi lệnh remote bằng `sh -c`
+// trên máy này. Nhờ vậy test kiểm được quote của từng tham số mà không cần server thật.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { chmod, mkdtemp, mkdir, readFile, realpath, utimes, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import activate, { git } from './main.mjs'
+import { hostResolver, isSafeAlias, shq, sshHost } from './runner.mjs'
+
+async function fakeSsh(dir) {
+  const file = path.join(dir, 'fake-ssh')
+  await writeFile(file, [
+    '#!/bin/sh',
+    'while [ "$1" = "-o" ]; do shift 2; done',
+    '[ "$1" = "--" ] && shift',
+    'shift # alias',
+    'exec sh -c "$1"',
+    ''
+  ].join('\n'))
+  await chmod(file, 0o755)
+  return file
+}
+
+test('shq and alias checks', () => {
+  assert.equal(shq("it's"), `'it'\\''s'`)
+  assert.ok(isSafeAlias('svbantru'))
+  assert.ok(isSafeAlias('user@host.example'))
+  assert.ok(!isSafeAlias('-oProxyCommand=x'))
+  assert.ok(!isSafeAlias('a b'))
+  assert.ok(!isSafeAlias('a;b'))
+})
+
+test('hostResolver maps ssh and runtime host ids to aliases', async () => {
+  const aliasFor = hostResolver({
+    listHosts: async () => ({
+      hosts: [
+        { kind: 'local', id: 'local', name: 'this machine' },
+        { kind: 'ssh', id: 'ssh-1', name: 'svbantru' },
+        { kind: 'ssh', id: 'ssh-2', name: 'bad alias' },
+        { kind: 'environment', id: 'env-1', name: 'svbantru' },
+        { kind: 'environment', id: 'env-2', name: 'nossh' }
+      ]
+    })
+  })
+  assert.equal(await aliasFor('local'), null)
+  assert.equal(await aliasFor(null), null)
+  assert.equal(await aliasFor('ssh:ssh-1'), 'svbantru')
+  assert.equal(await aliasFor('runtime:env-1'), 'svbantru')
+  assert.equal(await aliasFor('runtime:env-2'), undefined)
+  assert.equal(await aliasFor('ssh:ssh-2'), undefined)
+  assert.equal(await aliasFor('ssh:missing'), undefined)
+})
+
+test('SSH workspace: scan, status, stage, hunk, commit, .gitignore and message file', async () => {
+  const root = await realpath(await mkdtemp(path.join(tmpdir(), "scm ssh '")))
+  const sshCommand = await fakeSsh(await mkdtemp(path.join(tmpdir(), 'scm-bin-')))
+  // `gio trash` giả trên "remote": chuyển file sang một thư mục tạm.
+  const trashDir = await mkdtemp(path.join(tmpdir(), 'scm-trash-'))
+  const binDir = path.dirname(sshCommand)
+  await writeFile(path.join(binDir, 'gio'), `#!/bin/sh\n[ "$1" = trash ] || exit 2\nshift; [ "$1" = -- ] && shift\nmv -- "$@" ${shq(trashDir)}/\n`)
+  await chmod(path.join(binDir, 'gio'), 0o755)
+  const oldPath = process.env.PATH
+  process.env.PATH = `${binDir}:${oldPath}`
+  const repo = path.join(root, 'api')
+  await mkdir(path.join(root, 'node_modules', 'dep', '.git'), { recursive: true }) // bỏ qua
+  await mkdir(path.join(root, '.hidden', 'x', '.git'), { recursive: true }) // bỏ qua
+  await mkdir(repo, { recursive: true })
+  await git(repo, ['init', '-q', '-b', 'main'])
+  await git(repo, ['config', 'user.email', 't@example.com'])
+  await git(repo, ['config', 'user.name', 'T'])
+  const weird = `a "b" $(echo pwned) 'c'.txt`
+  await writeFile(path.join(repo, weird), 'one\ntwo\n')
+
+  const handlers = {}
+  const made = []
+  const opened = []
+  activate({
+    log() {},
+    panels: { handle: (name, fn) => { handlers[name] = fn }, post() {} },
+    host: {
+      async call(method, params) {
+        if (method === 'editor.open') { opened.push(params); return { opened: true } }
+        if (method === 'workspace.readContext') return { workspaceId: 'w', displayName: 'remote', branch: '' }
+        if (method === 'workspace.list') return { workspaces: [{ id: 'w', kind: 'folder', name: 'remote', path: root, branch: null, hostId: 'ssh:ssh-1' }] }
+        if (method === 'settings.get') return { settings: { scanDepth: 3 } }
+      }
+    }
+  }, {
+    resolveAlias: async (hostId) => (hostId === 'ssh:ssh-1' ? 'fakehost' : undefined),
+    makeSshHost: (alias) => { made.push(alias); return sshHost(alias, { sshCommand }) }
+  })
+
+  const status = await handlers['scm.status']()
+  assert.equal(status.workspace.host, 'fakehost')
+  assert.deepEqual(status.repos.map((r) => r.path), [repo])
+  assert.deepEqual(status.repos[0].changes, [{ path: weird, status: 'U', untracked: true }])
+  assert.equal(status.repos[0].state, null)
+
+  await handlers['scm.run']({ repo, action: 'stage', paths: [weird] })
+  await handlers['scm.run']({ repo, action: 'commit', message: "first 'quoted' $(msg)" })
+  const log = await git(repo, ['log', '-1', '--format=%s'])
+  assert.equal(log.stdout.trim(), "first 'quoted' $(msg)")
+
+  // Một hunk đi qua stdin của ssh.
+  await writeFile(path.join(repo, weird), 'one\nTWO\n')
+  const diff = (await handlers['scm.diff']({ repo, path: weird })).text
+  const hunk = diff.slice(diff.indexOf('@@'))
+  await handlers['scm.run']({ repo, action: 'hunk', path: weird, hunk })
+  assert.equal((await handlers['scm.status']()).repos[0].staged[0].path, weird)
+
+  await handlers['scm.run']({ repo, action: 'ignore', pattern: "*.log 'x'" })
+  await handlers['scm.run']({ repo, action: 'ignore', pattern: "*.log 'x'" })
+  assert.equal(await readFile(path.join(repo, '.gitignore'), 'utf8'), "*.log 'x'\n")
+
+  // File message của agent: chỉ đọc khi đã đứng yên, rồi xoá.
+  const msgFile = path.join(repo, '.git', 'ORCA_COMMIT_MSG')
+  await writeFile(msgFile, 'from agent\n')
+  const old = new Date(Date.now() - 5000)
+  await utimes(msgFile, old, old)
+  assert.equal((await handlers['scm.readMessage']({ repo })).message, 'from agent')
+  assert.equal((await handlers['scm.readMessage']({ repo })).message, null)
+
+  // Discard untracked vào thùng rác qua `gio trash` (ở đây là script giả chuyển file sang một thư mục).
+  await writeFile(path.join(repo, 'junk.tmp'), 'x')
+  assert.equal((await handlers['scm.status']()).trash, true)
+  await handlers['scm.run']({ repo, action: 'discard', untracked: ['junk.tmp'], trash: true })
+  assert.equal(await readFile(path.join(trashDir, 'junk.tmp'), 'utf8'), 'x')
+  process.env.PATH = oldPath
+
+  // Diff trong tab: file .scmdiff ghi qua ssh vào .git/scm-diff/, mở bằng đường dẫn tương đối với workspace.
+  await handlers['scm.openDiffTab']({ repo, path: weird, staged: true }) // hunk TWO đã stage ở trên
+  assert.equal(opened.at(-1).path, `api/.git/scm-diff/index-${weird}.scmdiff`)
+  const doc = JSON.parse(await readFile(path.join(repo, '.git', 'scm-diff', `index-${weird}.scmdiff`), 'utf8'))
+  assert.equal(doc.left, `${weird} (HEAD)`)
+  assert.match(doc.diff, /^\+TWO$/m)
+
+  assert.deepEqual(made, ['fakehost']) // một host SSH dùng chung cho mọi lần gọi
+  await assert.rejects(handlers['scm.diff']({ repo, path: '../escape' }), /Bad file path/)
+})
+
+test('SSH host reports a dead connection as unavailable', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'scm-bin-'))
+  const file = path.join(dir, 'dead-ssh')
+  await writeFile(file, '#!/bin/sh\necho "ssh: connect to host x port 22: Connection refused" >&2\nexit 255\n')
+  await chmod(file, 0o755)
+  const h = sshHost('deadhost', { sshCommand: file })
+  await assert.rejects(h.git('/tmp', ['status']), (e) => e.code === 'unavailable' && /Connection refused/.test(e.message))
+})
