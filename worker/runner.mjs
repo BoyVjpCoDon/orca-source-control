@@ -151,7 +151,9 @@ const SSH_OPTS = [
   '-o', 'LogLevel=ERROR',
   '-o', 'ControlMaster=auto',
   '-o', 'ControlPath=/tmp/vscode-scm-%C', // ngắn để không vượt giới hạn 104 ký tự của unix socket
-  '-o', 'ControlPersist=300'
+  '-o', 'ControlPersist=1800', // giữ kết nối chủ 30 phút sau lệnh cuối: quay lại workspace remote khỏi mở lại (~1s)
+  '-o', 'ServerAliveInterval=15', // kết nối chết (Mac sleep, đổi mạng) bị bỏ sau ~30s thay vì làm lệnh treo
+  '-o', 'ServerAliveCountMax=2'
 ]
 const ENV_PREFIX = `env ${Object.entries(GIT_ENV).map(([k, v]) => `${k}=${shq(v)}`).join(' ')}`
 
