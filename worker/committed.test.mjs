@@ -138,3 +138,40 @@ test('Changes and Staged open in Orca\'s own diff editor through `orca file diff
   assert.deepEqual(await handlers['scm.openNativeDiff']({ repo: root, path: 'a.txt' }), { opened: false })
   await assert.rejects(handlers['scm.openNativeDiff']({ repo: root, path: '../x' }), /Bad file path/)
 })
+
+test('Committed picks the nearer fork point of main and origin/main', async () => {
+  const root = await realpath(await mkdtemp(path.join(tmpdir(), 'scm-twin-')))
+  const [bare, prim, other, wt] = ['remote.git', 'primary', 'other', 'wt'].map((n) => path.join(root, n))
+  const setup = async (dir) => { await git(dir, ['config', 'user.email', 't@example.com']); await git(dir, ['config', 'user.name', 'T']) }
+  const commit = async (dir, name) => { await writeFile(path.join(dir, name), name); await git(dir, ['add', name]); await git(dir, ['commit', '-qm', name]) }
+  await git(root, ['init', '-q', '--bare', '-b', 'main', bare])
+  await git(root, ['clone', '-q', bare, prim])
+  await setup(prim)
+  await commit(prim, 'c1')
+  await git(prim, ['push', '-q', '-u', 'origin', 'main'])
+  await git(root, ['clone', '-q', bare, other])
+  await setup(other)
+  const files = async () => {
+    const { handlers } = mount(wt)
+    return (await handlers['scm.status']({})).repos[0].committed
+  }
+
+  // main local đi trước origin/main (commit chưa push), nhánh checkout từ main local: chỉ file của nhánh.
+  await commit(prim, 'local-only')
+  await git(prim, ['worktree', 'add', '-q', '-b', 'feat', wt, (await git(prim, ['rev-parse', 'main'])).stdout.trim()])
+  await commit(wt, 'mine')
+  let committed = await files()
+  assert.equal(committed.base, 'main')
+  assert.deepEqual(committed.files.map((f) => f.path), ['mine'])
+
+  // main local tụt sau origin/main (PR khác đã merge, chưa pull), nhánh rebase lên origin/main: không lẫn file của PR khác.
+  await git(prim, ['push', '-q', 'origin', 'main'])
+  await git(other, ['pull', '-q', '--ff-only'])
+  await commit(other, 'theirs')
+  await git(other, ['push', '-q'])
+  await git(prim, ['fetch', '-q'])
+  await git(wt, ['rebase', '-q', 'origin/main'])
+  committed = await files()
+  assert.equal(committed.base, 'origin/main')
+  assert.deepEqual(committed.files.map((f) => f.path), ['mine'])
+})

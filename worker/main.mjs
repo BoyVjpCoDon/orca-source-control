@@ -394,7 +394,7 @@ export default function activate(orca, { resolveAlias = hostResolver(), makeSshH
   // Nhóm "Committed" (như Source Control của Orca): file khác giữa merge base với nhánh base và HEAD.
   // Base: config `branch.<b>.vscode-merge-base` → reflog "Created from" → <remote mặc định>/HEAD → main/master local.
   // Ẩn khi đang đứng trên chính nhánh base. Cache theo (HEAD, base) nên mỗi lần poll chỉ tốn một `rev-parse`.
-  const baseCache = new Map() // repo -> { branch, at, ref }
+  const baseCache = new Map() // repo -> { branch, at, ref, twin }
   // Lookup ít đổi (config merge-base, reflog lúc tạo nhánh, HEAD của remote): nhớ promise 60s, dùng chung cho Committed và Graph.
   // Qua SSH mỗi lệnh là một round trip; `git reflog` của nhánh lâu năm có thể mất vài trăm ms.
   const slowLookups = new Map()
@@ -410,7 +410,7 @@ export default function activate(orca, { resolveAlias = hostResolver(), makeSshH
   const committedCache = new Map() // repo -> { key, value }
   async function committedBase(repo, branch) {
     const hit = baseCache.get(repo)
-    if (hit && hit.branch === branch && Date.now() - hit.at < 60_000) return hit.ref
+    if (hit && hit.branch === branch && Date.now() - hit.at < 60_000) return hit
     const list = await gitIn(repo, ['for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/remotes'])
     const refs = new Set(list.stdout.split('\n').filter(Boolean))
     const asRef = (name) => [name, `refs/remotes/${name}`, `refs/heads/${name}`].find((r) => refs.has(r)) ?? null
@@ -431,30 +431,41 @@ export default function activate(orca, { resolveAlias = hostResolver(), makeSshH
     if (!ref) ref = ['refs/heads/main', 'refs/heads/master'].find((r) => refs.has(r)) ?? null
     const short = ref?.replace(/^refs\/(heads|remotes)\//, '')
     if (ref === `refs/heads/${branch}` || short?.split('/').pop() === branch) ref = null
-    baseCache.set(repo, { branch, at: Date.now(), ref })
-    return ref
+    // Bản remote/local cùng tên của base (main ↔ origin/main) để Committed chọn mốc rẽ nhánh gần hơn.
+    const twin = ref ? await refTwin(repo, ref, (id) => refs.has(id)) : null
+    const entry = { branch, at: Date.now(), ref, twin }
+    baseCache.set(repo, entry)
+    return entry
   }
+  // Base có hai bản (main local và origin/main): main local có thể tụt sau (chưa pull, nhánh đã rebase lên origin/main) hoặc
+  // đi trước (commit chưa push). Lấy bản cho merge base gần HEAD hơn để diff chỉ còn commit của riêng nhánh, như PR.
   async function committedChanges(repo, st) {
     if (!st.branch || st.detached || !st.oid) return null
-    const ref = await committedBase(repo, st.branch)
+    const { ref, twin } = await committedBase(repo, st.branch)
     if (!ref) return null
-    const revs = await gitIn(repo, ['rev-parse', 'HEAD', ref])
+    const refs = [ref, twin].filter(Boolean)
+    const revs = await gitIn(repo, ['rev-parse', 'HEAD', ...refs])
     if (revs.code !== 0) return null
-    const [head, baseOid] = revs.stdout.trim().split('\n')
-    const key = `${head}|${baseOid}`
+    const [head, ...baseOids] = revs.stdout.trim().split('\n')
+    const key = [head, ...baseOids].join('|')
     const hit = committedCache.get(repo)
     if (hit && hit.key === key) return hit.value
-    const mb = await gitIn(repo, ['merge-base', head, baseOid])
+    const mbs = (await Promise.all(baseOids.map((oid) => gitIn(repo, ['merge-base', head, oid])))).map((r) => (r.code === 0 ? r.stdout.trim() : null))
+    let pick = mbs[0] ? 0 : mbs[1] ? 1 : -1
+    if (pick === 0 && mbs[1] && mbs[1] !== mbs[0]) {
+      const older = await gitIn(repo, ['merge-base', '--is-ancestor', mbs[0], mbs[1]])
+      if (older.code === 0) pick = 1
+    }
     let value = null
-    if (mb.code === 0) {
-      const from = mb.stdout.trim()
+    if (pick >= 0) {
+      const from = mbs[pick]
       const [names, nums] = await Promise.all([
         gitIn(repo, ['diff', '--name-status', '-z', '-M', from, head]),
         gitIn(repo, ['diff', '--numstat', '-z', '-M', from, head])
       ])
       const counts = parseNumstat(nums.stdout)
       const files = parseNameStatus(names.stdout).map((f) => (counts.get(f.path) ? { ...f, ...counts.get(f.path) } : f))
-      value = { base: ref.replace(/^refs\/(heads|remotes)\//, ''), baseRef: ref, mergeBase: from, files: files.slice(0, STATUS_LIMIT), tooMany: files.length > STATUS_LIMIT }
+      value = { base: refs[pick].replace(/^refs\/(heads|remotes)\//, ''), baseRef: refs[pick], mergeBase: from, files: files.slice(0, STATUS_LIMIT), tooMany: files.length > STATUS_LIMIT }
     }
     committedCache.set(repo, { key, value })
     return value
@@ -1098,22 +1109,25 @@ export default function activate(orca, { resolveAlias = hostResolver(), makeSshH
     }
     const remote = current?.category === 'branches' && upstream.code === 0 ? byId.get(upstream.stdout.trim()) ?? null : null
     // Base của Graph dùng chung với pane Committed (kể cả main/master local khi repo không có remote); bỏ nếu trùng upstream.
-    const baseRef = current?.category === 'branches' ? await committedBase(repo, current.name) : null
+    const baseRef = current?.category === 'branches' ? (await committedBase(repo, current.name)).ref : null
     const base = baseRef && baseRef !== remote?.id ? byId.get(baseRef) ?? null : null
-    const baseTwin = base ? await refTwin(repo, base, byId) : null
-    return { all, current, remote, base, baseTwin: baseTwin && baseTwin.id !== remote?.id ? baseTwin : null }
+    const twinId = base ? await refTwin(repo, base.id, (id) => byId.has(id)) : null
+    return { all, current, remote, base, baseTwin: twinId && twinId !== remote?.id ? byId.get(twinId) : null }
   }
   // Bản "cùng tên ở phía bên kia" của base: local main → upstream (hoặc <remote mặc định>/main); origin/main → main local.
-  async function refTwin(repo, ref, byId) {
-    if (ref.id.startsWith('refs/remotes/')) {
-      const rest = ref.id.slice('refs/remotes/'.length)
-      return byId.get(`refs/heads/${rest.slice(rest.indexOf('/') + 1)}`) ?? null
+  // `exists(id)`: ref đó có thật không. Trả về id hoặc null.
+  async function refTwin(repo, id, exists) {
+    if (id.startsWith('refs/remotes/')) {
+      const rest = id.slice('refs/remotes/'.length)
+      const local = `refs/heads/${rest.slice(rest.indexOf('/') + 1)}`
+      return exists(local) ? local : null
     }
-    const up = await gitCached(repo, ['for-each-ref', '--format=%(upstream)', ref.id])
-    if (up.code === 0 && byId.get(up.stdout.trim())) return byId.get(up.stdout.trim())
+    const up = await gitCached(repo, ['for-each-ref', '--format=%(upstream)', id])
+    if (up.code === 0 && exists(up.stdout.trim())) return up.stdout.trim()
     const remotes = (await gitCached(repo, ['remote'])).stdout.split('\n').filter(Boolean)
     const def = remotes.includes('origin') ? 'origin' : remotes[0]
-    return def ? byId.get(`refs/remotes/${def}/${ref.name}`) ?? null : null
+    const twin = def ? `refs/remotes/${def}/${id.slice('refs/heads/'.length)}` : null
+    return twin && exists(twin) ? twin : null
   }
   // Một trang Graph: đúng lệnh `git log` của VS Code (GIT:1540-1610), 50 commit/trang, ref đi qua stdin.
   // `filter`: 'auto' | 'all' | [refId]. Panel tự tính layout trên mọi commit đã tải.
