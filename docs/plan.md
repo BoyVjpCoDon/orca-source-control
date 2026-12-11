@@ -29,7 +29,7 @@ Tài liệu đã rút từ VS Code (mọi dòng có file:line): [vscode-scm-chan
 | --- | --- | --- |
 | Hướng làm | Fork rekanara, thêm SSH + Graph + lấp gap | Nửa trên đã có gần đủ; viết mới tốn hơn |
 | Lịch sử git | Copy file, commit đầu mới; giữ LICENSE ghi công rekanara, thêm notice Microsoft cho phần port | Sẽ sửa sâu, merge upstream sẽ conflict liên tục |
-| Plugin id | `vscode-scm` | Id bắt đầu bằng `orca-` bị cấm |
+| Plugin id | `source-control` | Id bắt đầu bằng `orca-` bị cấm |
 | Graph layout | Port `scmHistory.ts` của VS Code (khoảng 500 dòng, kèm 11 test), không dùng `graph-layout.ts` của Victor | Thuật toán Victor khác (lane có lỗ, merge tái dùng lane, 10 màu, bézier) nên nhìn khác VS Code |
 | Lỗi root commit của VS Code (`scmHistory.ts:317`: commit không parent làm đứt mọi lane khác) | Sửa: đưa vòng copy lane ra ngoài `if`, thêm 1 test | Chỉ khoảng 3 dòng |
 | Dòng "Uncommitted" trong Graph | Không làm; làm đủ Incoming/Outgoing Changes (chấm nét đứt) | VS Code mới nhất chỉ có kind `HEAD`/`node`/`incoming-changes`/`outgoing-changes` (`common/history.ts:87`) |

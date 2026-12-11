@@ -636,7 +636,7 @@ export default function activate(orca, { resolveAlias = hostResolver(), makeSshH
   // Mod+Alt+G: mở panel. Host API không có lệnh mở panel nên gọi `orca plugin open` với key của chính plugin.
   orca.commands?.register('scm.openPanel', async () => {
     const list = await runOrcaJson(['plugin', 'list'])
-    const mine = (list?.plugins ?? []).filter((p) => /\.vscode-scm$/.test(p.pluginKey) && p.status === 'running')
+    const mine = (list?.plugins ?? []).filter((p) => /^(local|boyvjpcodon)\.source-control$/.test(p.pluginKey) && p.status === 'running')
     const key = (mine.find((p) => p.isDev) ?? mine[0])?.pluginKey
     if (!key) return 'Source Control: could not find this plugin in `orca plugin list`.'
     await runOrcaJson(['plugin', 'open', key, '--panel', 'scm'])

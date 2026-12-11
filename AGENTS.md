@@ -2,7 +2,7 @@
 
 Rules for anyone (human or AI agent) changing this repository.
 
-VS Code-style Source Control is an Orca plugin (`vscode-scm`): a sidebar that copies VS Code's Source Control view as closely as possible (commit box + Staged/Changes on top, Graph below) for local folders and for workspaces on SSH hosts. It is a fork of rekanara's Git Source Control (see `NOTICE`); the plan and the VS Code reference live in `docs/`.
+VS Code-style Source Control is an Orca plugin (`source-control`): a sidebar that copies VS Code's Source Control view as closely as possible (commit box + Staged/Changes on top, Graph below) for local folders and for workspaces on SSH hosts. It is a fork of rekanara's Git Source Control (see `NOTICE`); the plan and the VS Code reference live in `docs/`.
 
 ## Layout
 
@@ -28,8 +28,8 @@ node --test worker/*.test.mjs panel/*.test.mjs   # needs git on PATH
 orca plugin validate .              # must print no errors and no warnings
 orca plugin dev load .              # rerun with the --approve <fingerprint> it prints
 orca plugin dev request . scm.status
-orca plugin shot local.vscode-scm --panel scm
-orca plugin logs local.vscode-scm
+orca plugin shot local.source-control --panel scm
+orca plugin logs local.source-control
 ```
 
 ## Rules that must not break

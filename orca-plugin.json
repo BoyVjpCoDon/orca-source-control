@@ -1,8 +1,9 @@
 {
   "manifestVersion": 2,
   "execution": "trusted-worker",
-  "id": "vscode-scm",
-  "name": "VS Code-style Source Control",
+  "id": "source-control",
+  "publisher": "boyvjpcodon",
+  "name": "Source Control",
   "version": "0.1.0",
   "description": "Source Control sidebar modelled on VS Code's: commit box with Staged/Changes on top, commit Graph below. Works for local folders and for workspaces on SSH hosts (git runs over ssh).",
   "license": "MIT",
