@@ -155,6 +155,8 @@ const SSH_OPTS = [
   '-o', 'ServerAliveInterval=15', // kết nối chết (Mac sleep, đổi mạng) bị bỏ sau ~30s thay vì làm lệnh treo
   '-o', 'ServerAliveCountMax=2'
 ]
+// ssh chạy lệnh qua shell không-tương-tác nên PATH thiếu ~/.local/bin, ~/.cargo/bin: hook của git (vd. `uv run`) báo "not found".
+const PATH_PREFIX = 'PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"; export PATH;'
 const ENV_PREFIX = `env ${Object.entries(GIT_ENV).map(([k, v]) => `${k}=${shq(v)}`).join(' ')}`
 
 // Script sh cố định; tham số đi vào qua "$1" "$2"… nên không cần escape thêm.
@@ -208,7 +210,7 @@ export function sshHost(alias, { sshCommand = 'ssh' } = {}) {
     alias,
     path: path.posix,
     git: async (cwd, args, opts = {}) => {
-      const r = await ssh(`cd ${shq(cwd)} && exec ${ENV_PREFIX} git ${args.map(shq).join(' ')}`, opts)
+      const r = await ssh(`${PATH_PREFIX} cd ${shq(cwd)} && exec ${ENV_PREFIX} git ${args.map(shq).join(' ')}`, opts)
       // 255 = ssh không kết nối được; git không bao giờ thoát với mã này.
       if (r.code === 255) throw fail('unavailable', `ssh ${alias}: ${r.stderr.trim() || 'connection failed'}`)
       return r
