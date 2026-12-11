@@ -35,6 +35,7 @@ Tài liệu đã rút từ VS Code (mọi dòng có file:line): [vscode-scm-chan
 | Phím tắt | Phím riêng, tạm `Mod+Alt+G`; KHÔNG dùng `replaces: sidebar.sourceControl.toggle` | Vẫn cần dùng Source Control built-in song song |
 | Chỗ code | Toàn bộ trên Mac (handoff từ `svbantru` ngày 2026-12-11) | Test SSH thật và vòng `dev watch --shot` chỉ có trên Mac |
 | Khi VS Code có lỗi/điểm dở | Sửa nếu đơn giản; khó mà ít ảnh hưởng thì giữ nguyên như VS Code | Mục tiêu là giống VS Code bản mới nhất, không phải cải tiến nó |
+| Lấy thêm từ Source Control gốc của Orca (2026-12-11) | Bấm file mở diff 2 cột trong tab (như VS Code `git.openDiffOnClick`); nhóm "Committed" (file khác giữa nhánh và base, chỉ đọc); số dòng `+a -d` cho từng file | Hợp luồng làm việc của Orca (agent trên worktree/nhánh); khung VS Code vẫn là chính |
 | Luật "Only change local workspaces" trong `AGENTS.md` của rekanara | Bỏ có chủ đích: plugin này phải chạy được với workspace SSH. Các luật an toàn còn lại của rekanara (không shell, không ghép lệnh từ input panel, không hard reset, force push chỉ `--force-with-lease`, git không prompt) giữ nguyên và áp cả cho đường SSH | Hỗ trợ `svbantru` là lý do chính để làm plugin này |
 
 ## Các bước
@@ -76,11 +77,13 @@ Chưa verify: một workspace SSH thật trong Orca (hiện Orca không có work
 | Giới hạn status | `git.statusLimit` 10000 | 5000/repo | Trần 1 MiB panel ↔ worker |
 | Cảnh báo "Too many changes" | Popup dưới ô message khi focus | Dòng cảnh báo cố định dưới ô message | Ô message là textarea, không có widget validation |
 | Hover commit trong Graph | Hover rich (avatar, link, nút) | `title` nhiều dòng | Đơn giản; nội dung giống nhau |
-| Open Changes (commit, Incoming/Outgoing, Compare) | Multi-diff editor | Hộp thoại diff unified | Orca không có diff editor; tab 2 cột hiện chỉ cho file trong Changes ("Open Changes in Editor Tab") |
+| Open Changes cả commit (Incoming/Outgoing, Compare) | Multi-diff editor | Hộp thoại diff unified | Orca không có diff editor; diff 2 cột trong tab (`.scmdiff`) dùng cho từng file: Changes, Staged, Committed, file của commit trong Graph |
+| Diff ngay dưới hàng file (của rekanara) | Không có | Giữ ở menu chuột phải "Show Inline Diff" | Có stage/discard từng hunk mà tab chỉ đọc không làm được |
 | Open File (HEAD) | Editor chỉ đọc | Hộp thoại chỉ đọc | Không mở được nội dung ảo |
 | Open Containing Folder, Reveal in Explorer View, Share ▸, kéo commit vào chat, "Outdated" badge, Graph View as Tree | Có | Không có | Không có host API / ngoài phạm vi các bước |
 | File icon theme | Lấy từ icon theme đang bật qua API | Worker đọc `settings.pluginIconTheme` trong `profile-state.db` của Orca (chỉ đọc) rồi lấy SVG từ plugin icon theme đó; theme built-in của Orca (không phải plugin) thì không có icon | Host API không có hàm cho biết icon theme; Orca đổi cách lưu thì chỉ mất icon |
-| Diff tab | Mọi repo | Chỉ khi `.git` nằm trong workspace | `editor.open` chỉ nhận path trong workspace; linked worktree có git dir ở ngoài |
+| Chỗ ghi file diff tab | Không cần (diff editor ảo) | `<gitdir>/scm-diff/`; linked worktree hoặc repo bao ngoài workspace thì `<workspace>/.scm-diff/` có `.gitignore` chứa `*` | `editor.open` chỉ mở file thật nằm trong workspace |
+| Nhóm Committed, số dòng +/- | Không có | Có (lấy từ Source Control của Orca); base: config `vscode-merge-base` → reflog → `<remote>/HEAD` → `main`/`master` local; untracked chỉ đếm 200 file đầu | Quyết định 2026-12-11 ở trên |
 | Discard untracked vào Trash | `workspace.fs` trash | macOS 15 `/usr/bin/trash`, SSH `gio trash`; không có thì xoá hẳn và nói rõ trong hộp thoại | Không có API trash trong worker |
 | Smart commit Yes / Always / Never, rebase-message validation | Có | Giữ hộp thoại một nút của rekanara; chưa có validation rebase | Không nằm trong bước 4-5 |
 | Thêm của rekanara | Không có | Giữ: Clone, lọc repo, Collapse/Expand ở chế độ nhiều repo; banner Abort merge/rebase; hunk stage/discard trong diff inline; File History, Blame, Copy Relative Path (đã bỏ Generate Commit Message: `agent.launch` hay rơi prompt mà không báo; bảo agent commit ngay trong session thì hiệu quả hơn) | Không cản giao diện VS Code, bỏ thì mất chức năng |

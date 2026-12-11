@@ -2,7 +2,7 @@
 // Lệnh SSH chỉ ghép từ text cố định + từng tham số được single-quote POSIX (`shq`), nên input
 // từ panel không bao giờ thành cú pháp shell ở máy remote.
 import { execFile, spawn } from 'node:child_process'
-import { access, appendFile, lstat, mkdir, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { access, appendFile, lstat, mkdir, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
 const MAX_OUTPUT = 32 * 1024 * 1024 // trần cứng cho stdout; vượt thì báo `truncated`, không cắt im lặng
@@ -36,8 +36,8 @@ export function isSafeAlias(alias) {
   return typeof alias === 'string' && /^[A-Za-z0-9_][A-Za-z0-9._@-]{0,200}$/.test(alias)
 }
 
-/** Chạy một tiến trình, gom stdout (tối đa `maxOutput`) và stderr. Không bao giờ qua shell local. */
-export function execProcess(cmd, args, { cwd, env, input, timeoutMs = 30_000, maxOutput = MAX_OUTPUT } = {}) {
+/** Chạy một tiến trình, gom stdout (tối đa `maxOutput`) và stderr. Không bao giờ qua shell local. `binary`: stdout là Buffer. */
+export function execProcess(cmd, args, { cwd, env, input, timeoutMs = 30_000, maxOutput = MAX_OUTPUT, binary = false } = {}) {
   return new Promise((resolve, reject) => {
     let child
     try {
@@ -52,7 +52,8 @@ export function execProcess(cmd, args, { cwd, env, input, timeoutMs = 30_000, ma
     let outLen = 0
     let truncated = false
     let stderr = ''
-    const timer = setTimeout(() => child.kill(), timeoutMs)
+    let timedOut = false
+    const timer = setTimeout(() => { timedOut = true; child.kill() }, timeoutMs)
     child.stdout.on('data', (c) => {
       if (truncated) return
       if (outLen + c.length > maxOutput) {
@@ -71,7 +72,8 @@ export function execProcess(cmd, args, { cwd, env, input, timeoutMs = 30_000, ma
     })
     child.on('close', (code) => {
       clearTimeout(timer)
-      resolve({ code, stdout: Buffer.concat(out).toString('utf8'), stderr, truncated })
+      const buf = Buffer.concat(out)
+      resolve({ code, stdout: binary ? buf : buf.toString('utf8'), stderr, truncated, timedOut })
     })
   })
 }
@@ -112,6 +114,12 @@ export function localHost() {
     existsMany: (paths) => Promise.all(paths.map(exists)),
     findRepos: (root, maxDepth) => findReposLocal(host, root, maxDepth),
     rm: (p) => rm(p, { force: true }),
+    // Bytes của một file (ảnh cho diff tab); null nếu không đọc được hoặc lớn hơn `max`.
+    async readFileBuffer(file, max) {
+      const st = await stat(file).catch(() => null)
+      if (!st || !st.isFile() || st.size > max) return null
+      return readFile(file)
+    },
     async writeFile(file, text) {
       await mkdir(path.dirname(file), { recursive: true })
       await writeFile(file, text)
@@ -155,6 +163,7 @@ const SH = {
   findRepos: `find "$1" -mindepth 1 -maxdepth "$2" \\( -name .git -print -prune \\) -o \\( -type d \\( -name '.*' ${SKIP_DIRS.map((d) => `-o -name ${shq(d)}`).join(' ')} \\) -prune \\) 2>/dev/null | head -n ${MAX_REPOS}`,
   rm: 'rm -f -- "$1"',
   writeFile: 'mkdir -p -- "$(dirname -- "$1")" && cat > "$1"',
+  readFile: '[ -f "$1" ] && cat -- "$1"',
   canTrash: 'command -v gio >/dev/null 2>&1 && echo 1',
   trash: 'cd -- "$1" && shift && gio trash -- "$@"',
   appendLine: [
@@ -220,6 +229,10 @@ export function sshHost(alias, { sshCommand = 'ssh' } = {}) {
       return found
     },
     rm: async (p) => { await sh(SH.rm, [p]) },
+    async readFileBuffer(file, max) {
+      const r = await sh(SH.readFile, [file], { binary: true, maxOutput: max })
+      return r.code === 0 && !r.truncated ? r.stdout : null
+    },
     async writeFile(file, text) {
       const r = await sh(SH.writeFile, [file], { input: text })
       if (r.code !== 0) throw fail('action_failed', r.stderr.trim() || `Could not write ${path.posix.basename(file)}.`)

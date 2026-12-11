@@ -5,7 +5,17 @@ Parts of panel/graph.js (the commit graph lane layout, incoming/outgoing rows, r
 SVG renderer) and panel/graph.test.mjs (layout test fixtures) are ported from Visual Studio Code
 (https://github.com/microsoft/vscode, commit dd9b3dd, src/vs/workbench/contrib/scm/browser/scmHistory.ts
 and src/vs/workbench/contrib/scm/test/browser/scmHistory.test.ts). Status letters, labels, colors and
-the action-button rules follow extensions/git/src of the same commit. Those parts are covered by:
+the action-button rules follow extensions/git/src of the same commit. Those parts are covered by the MIT license below.
+
+The icons in panel/index.html (every icon except Accept Current / Accept Incoming) and the panel icon in
+orca-plugin.json are Codicons from https://github.com/microsoft/vscode-codicons (Copyright (c) Microsoft Corporation),
+licensed under Creative Commons Attribution 4.0 International (https://creativecommons.org/licenses/by/4.0/).
+
+editor/vendor/highlight.js is Highlight.js 11.11.1 (https://highlightjs.org, @highlightjs/cdn-assets, unminified
+ES module build), Copyright (c) 2006 Ivan Sagalaev and other contributors, BSD 3-Clause License
+(see editor/vendor/highlight.LICENSE).
+
+MIT license for the Visual Studio Code parts:
 
 MIT License
 

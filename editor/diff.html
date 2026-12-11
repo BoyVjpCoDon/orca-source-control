@@ -7,112 +7,327 @@
         color-scheme: light dark;
         --fg: var(--orca-foreground, CanvasText);
         --bg: var(--orca-background, Canvas);
-        --muted: color-mix(in srgb, var(--fg) 55%, transparent);
+        --muted: color-mix(in srgb, var(--fg) 50%, transparent);
         --line: color-mix(in srgb, var(--fg) 14%, transparent);
-        /* diffEditor.removedLineBackground / insertedLineBackground của VS Code */
+        /* diffEditor.removedLineBackground / insertedLineBackground của VS Code / Monaco */
         --del: rgba(255, 0, 0, 0.2);
         --ins: rgba(155, 185, 85, 0.2);
         --mono: var(--orca-font-mono, ui-monospace, 'SF Mono', Menlo, Consolas, monospace);
       }
       * { box-sizing: border-box; }
+      [hidden] { display: none !important; }
       html, body { height: 100%; margin: 0; }
-      body { display: flex; flex-direction: column; color: var(--fg); background: var(--bg); font: 12px/18px var(--mono); }
-      .head { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--line); font: 12px/26px var(--orca-font-sans, system-ui, sans-serif); flex-shrink: 0; }
+      body { display: flex; flex-direction: column; color: var(--fg); background: var(--bg); font: 13px/20px var(--mono); }
+      .bar { display: flex; align-items: center; gap: 6px; padding: 4px 10px; border-bottom: 1px solid var(--line); font: 12px/22px var(--orca-font-sans, system-ui, sans-serif); flex-shrink: 0; }
+      .bar .title { flex: 1; min-width: 0; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .bar button { font: inherit; color: var(--fg); background: transparent; border: 1px solid transparent; border-radius: 4px; padding: 0 6px; cursor: pointer; }
+      .bar button:hover { background: color-mix(in srgb, var(--fg) 10%, transparent); }
+      .bar button.on { border-color: var(--line); background: color-mix(in srgb, var(--fg) 8%, transparent); }
+      .head { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--line); font: 12px/24px var(--orca-font-sans, system-ui, sans-serif); flex-shrink: 0; }
       .head div { padding: 0 10px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .head div + div { border-left: 1px solid var(--line); }
       .scroll { flex: 1; overflow: auto; }
       table { border-collapse: collapse; width: 100%; table-layout: fixed; }
       td { padding: 0 6px; white-space: pre; overflow: hidden; vertical-align: top; }
-      td.n { width: 48px; text-align: right; color: var(--muted); user-select: none; }
-      td.t { width: calc(50% - 48px); }
+      td.n { width: 52px; text-align: right; color: var(--muted); user-select: none; padding-right: 2px; }
+      td.m { width: 16px; color: var(--muted); user-select: none; padding: 0 2px; }
       td.sep { border-left: 1px solid var(--line); }
+      /* Inline: không xuống hàng, cuộn ngang như diff editor của Orca */
+      table.inline { table-layout: auto; width: max-content; min-width: 100%; }
+      table.inline td.t { overflow: visible; padding-right: 24px; }
       .del { background: var(--del); }
       .ins { background: var(--ins); }
       .empty { background: repeating-linear-gradient(-45deg, transparent 0 4px, var(--line) 4px 5px); }
       tr.gap td { color: var(--muted); background: color-mix(in srgb, var(--fg) 5%, transparent); text-align: center; }
+      tr.cur td { box-shadow: inset 0 1px 0 color-mix(in srgb, var(--fg) 35%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--fg) 35%, transparent); }
+      /* Màu cú pháp theo Dark Modern / Light Modern của VS Code */
+      .hljs-keyword, .hljs-literal, .hljs-built_in, .hljs-selector-tag, .hljs-section, .hljs-name { color: #569cd6; }
+      .hljs-string, .hljs-code, .hljs-regexp, .hljs-selector-attr, .hljs-template-tag { color: #ce9178; }
+      .hljs-comment, .hljs-quote { color: #6a9955; }
+      .hljs-number, .hljs-symbol, .hljs-bullet { color: #b5cea8; }
+      .hljs-title, .hljs-title.function_ { color: #dcdcaa; }
+      .hljs-title.class_, .hljs-type, .hljs-class { color: #4ec9b0; }
+      .hljs-attr, .hljs-attribute, .hljs-variable, .hljs-params, .hljs-property, .hljs-template-variable, .hljs-selector-class, .hljs-selector-id { color: #9cdcfe; }
+      .hljs-meta, .hljs-doctag { color: #c586c0; }
+      .hljs-link { color: #3794ff; text-decoration: underline; }
+      .hljs-section, .hljs-strong { font-weight: 700; }
+      .hljs-emphasis { font-style: italic; }
+      .hljs-addition { color: #81b88b; }
+      .hljs-deletion { color: #c74e39; }
+      html.light .hljs-keyword, html.light .hljs-literal, html.light .hljs-built_in, html.light .hljs-selector-tag, html.light .hljs-section, html.light .hljs-name { color: #0000ff; }
+      html.light .hljs-string, html.light .hljs-code, html.light .hljs-regexp, html.light .hljs-selector-attr, html.light .hljs-template-tag { color: #a31515; }
+      html.light .hljs-comment, html.light .hljs-quote { color: #008000; }
+      html.light .hljs-number, html.light .hljs-symbol, html.light .hljs-bullet { color: #098658; }
+      html.light .hljs-title, html.light .hljs-title.function_ { color: #795e26; }
+      html.light .hljs-title.class_, html.light .hljs-type, html.light .hljs-class { color: #267f99; }
+      html.light .hljs-attr, html.light .hljs-attribute, html.light .hljs-variable, html.light .hljs-params, html.light .hljs-property, html.light .hljs-template-variable { color: #001080; }
+      html.light .hljs-meta, html.light .hljs-doctag { color: #af00db; }
+      .imgdiff { display: grid; grid-template-columns: 1fr 1fr; min-height: 100%; }
+      .imgside { display: flex; flex-direction: column; min-width: 0; padding: 10px; gap: 8px; font-family: var(--orca-font-sans, system-ui, sans-serif); font-size: 12px; }
+      .imgside + .imgside { border-left: 1px solid var(--line); }
+      .imgcap { color: var(--muted); }
+      .imgside.before .imgframe { outline: 2px solid var(--del); }
+      .imgside.after .imgframe { outline: 2px solid var(--ins); }
+      /* nền caro để thấy phần trong suốt của ảnh */
+      .imgframe { align-self: center; max-width: 100%; padding: 8px; background: repeating-conic-gradient(color-mix(in srgb, var(--fg) 12%, transparent) 0 25%, transparent 0 50%) 0 0 / 16px 16px; }
+      .imgframe img { display: block; max-width: 100%; height: auto; image-rendering: auto; }
+      .imgmeta { align-self: center; color: var(--muted); }
       .note { padding: 16px; color: var(--muted); font-family: var(--orca-font-sans, system-ui, sans-serif); }
     </style>
   </head>
   <body>
-    <div class="head"><div id="left"></div><div id="right"></div></div>
+    <div class="bar">
+      <span class="title" id="title"></span>
+      <button id="prev" title="Previous Change">↑</button>
+      <button id="next" title="Next Change">↓</button>
+      <button id="inline" title="Inline view">Inline</button>
+      <button id="split" title="Side by side view">Side by side</button>
+    </div>
+    <div class="head" id="head" hidden><div id="left"></div><div id="right"></div></div>
     <div class="scroll" id="body"><div class="note">Loading…</div></div>
-    <script>
-      'use strict'
-      // Đọc file .scmdiff (JSON: { left, right, diff }) và vẽ hai cột từ unified diff đủ ngữ cảnh.
+    <script type="module">
+      import hljs from './vendor/highlight.js'
+      // Đọc file .scmdiff (JSON: { title, left, right, diff }) và vẽ diff đủ ngữ cảnh, giống diff editor của Orca:
+      // mặc định inline (một cột số dòng + dấu +/-), chuyển được sang hai cột; ↑ ↓ nhảy giữa các khối thay đổi.
       // Chỉ đọc: không gửi edit nào về Orca.
       const $ = (id) => document.getElementById(id)
       const cell = (cls, text) => { const td = document.createElement('td'); td.className = cls; td.textContent = text ?? ''; return td }
+      const store = { get: (k) => { try { return localStorage.getItem(k) } catch { return null } }, set: (k, v) => { try { localStorage.setItem(k, v) } catch {} } }
+      let mode = store.get('scm.diff.mode') === 'split' ? 'split' : 'inline'
+      let doc = null
+      let hunkRows = []
+      let current = -1
 
-      // Ghép dòng '-' và '+' liền nhau thành cặp trái/phải, như side-by-side của VS Code.
-      function rows(diff) {
+      // ---------- màu cú pháp (highlight.js, BSD-3, editor/vendor) ----------
+      const EXT_LANG = { mjs: 'javascript', cjs: 'javascript', jsx: 'javascript', tsx: 'typescript', mts: 'typescript', cts: 'typescript',
+        htm: 'xml', html: 'xml', svg: 'xml', vue: 'xml', md: 'markdown', yml: 'yaml', sh: 'bash', zsh: 'bash', toml: 'ini', h: 'c', hpp: 'cpp', kt: 'kotlin' }
+      const MAX_HIGHLIGHT = 400_000
+      function languageOf(path) {
+        const name = (path || '').split('/').pop().toLowerCase()
+        if (name === 'makefile') return 'makefile'
+        if (name === 'dockerfile') return null
+        const ext = name.includes('.') ? name.split('.').pop() : ''
+        const lang = EXT_LANG[ext] || ext
+        return lang && hljs.getLanguage(lang) ? lang : null
+      }
+      // HTML của highlight.js -> mảng HTML theo dòng; span mở dở ở cuối dòng được đóng rồi mở lại ở dòng sau.
+      // `runaway`: có chuỗi/regex "mở" liền hơn RUNAWAY dòng, dấu hiệu highlight.js đọc lệch (vd. template lồng nhau).
+      const RUNAWAY = 40
+      function splitLines(html) {
+        const lines = []
+        let open = []
+        let cur = ''
+        let stringRun = 0
+        let runaway = false
+        const re = /(<span[^>]*>)|(<\/span>)|(\n)|([^<\n]+)/g
+        let m
+        while ((m = re.exec(html))) {
+          if (m[1]) { open.push(m[1]); cur += m[1] }
+          else if (m[2]) { open.pop(); cur += m[2] }
+          else if (m[3]) {
+            lines.push(cur + '</span>'.repeat(open.length))
+            cur = open.join('')
+            stringRun = open.some((t) => /hljs-(string|regexp)/.test(t)) ? stringRun + 1 : 0
+            if (stringRun > RUNAWAY) runaway = true
+          } else cur += m[4]
+        }
+        lines.push(cur + '</span>'.repeat(open.length))
+        lines.runaway = runaway
+        return lines
+      }
+      // Tô cả nội dung một phiên bản rồi trả map số dòng -> HTML (null nếu không đoán được ngôn ngữ hoặc quá lớn).
+      function highlightSide(lines, lang) {
+        const text = lines.map((x) => x.text).join('\n')
+        if (!lang || text.length > MAX_HIGHLIGHT) return null
+        try {
+          let html = splitLines(hljs.highlight(text, { language: lang, ignoreIllegals: true }).value)
+          // Tô cả file bị lệch thì tô từng dòng: mất màu của chuỗi/comment nhiều dòng nhưng không cả file một màu.
+          if (html.runaway) html = lines.map((x) => hljs.highlight(x.text, { language: lang, ignoreIllegals: true }).value)
+          return new Map(lines.map((x, i) => [x.n, html[i] ?? '']))
+        } catch {
+          return null
+        }
+      }
+      const codeCell = (cls, text, html) => {
+        const td = document.createElement('td')
+        td.className = cls
+        if (html != null) td.innerHTML = html // highlight.js đã escape nội dung
+        else td.textContent = text ?? ''
+        return td
+      }
+
+      // Unified diff -> dòng: { kind: 'ctx'|'del'|'ins'|'gap', l, r, text }; giữ nguyên thứ tự để vẽ inline.
+      function parse(diff) {
         const out = []
         let l = 0
         let r = 0
-        let dels = []
-        let adds = []
-        const flush = () => {
-          for (let i = 0; i < Math.max(dels.length, adds.length); i++) out.push({ left: dels[i], right: adds[i] })
-          dels = []
-          adds = []
-        }
+        let started = false
         for (const line of diff.split('\n')) {
           const m = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line)
           if (m) {
-            flush()
-            if (out.length) out.push({ gap: true })
+            if (started) out.push({ kind: 'gap' })
+            started = true
             l = Number(m[1])
             r = Number(m[2])
             continue
           }
-          if (!out.length && !dels.length && !adds.length && !/^[ +-]/.test(line)) continue // header của git diff
-          if (line.startsWith('-') && !line.startsWith('--- ')) dels.push({ n: l++, text: line.slice(1), cls: 'del' })
-          else if (line.startsWith('+') && !line.startsWith('+++ ')) adds.push({ n: r++, text: line.slice(1), cls: 'ins' })
-          else if (line.startsWith(' ')) {
-            flush()
-            out.push({ left: { n: l++, text: line.slice(1) }, right: { n: r++, text: line.slice(1) } })
-          } else if (line.startsWith('\\')) continue
+          if (!started || line.startsWith('\\')) continue // header của git diff, "\ No newline at end of file"
+          if (line.startsWith('-')) out.push({ kind: 'del', l: l++, text: line.slice(1) })
+          else if (line.startsWith('+')) out.push({ kind: 'ins', r: r++, text: line.slice(1) })
+          else if (line.startsWith(' ')) out.push({ kind: 'ctx', l: l++, r: r++, text: line.slice(1) })
+        }
+        return out
+      }
+      // Hai cột: ghép dòng xoá và dòng thêm liền nhau thành cặp trái/phải.
+      function pairs(lines) {
+        const out = []
+        let dels = []
+        let adds = []
+        const flush = () => {
+          for (let i = 0; i < Math.max(dels.length, adds.length); i++) out.push({ left: dels[i], right: adds[i], change: true })
+          dels = []
+          adds = []
+        }
+        for (const x of lines) {
+          if (x.kind === 'del') dels.push(x)
+          else if (x.kind === 'ins') adds.push(x)
+          else { flush(); out.push(x.kind === 'gap' ? { gap: true } : { left: x, right: x }) }
         }
         flush()
         return out
       }
 
-      function render(text) {
-        let doc
-        try {
-          doc = JSON.parse(text)
-        } catch {
-          $('body').replaceChildren(Object.assign(document.createElement('div'), { className: 'note', textContent: 'This is not a diff file written by Source Control.' }))
-          return
+      // Ảnh (doc.image = { mime, left, right }; mỗi bên { data: base64, size } hoặc null): hai ảnh cạnh nhau như diff ảnh của VS Code.
+      function renderImage() {
+        for (const id of ['prev', 'next', 'inline', 'split']) $(id).hidden = true
+        $('head').hidden = true
+        $('title').textContent = doc.title || ''
+        document.title = doc.title || ''
+        const { mime, left, right } = doc.image
+        const kb = (n) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`)
+        const side = (label, img, cls) => {
+          const box = document.createElement('div')
+          box.className = `imgside ${cls}`
+          const cap = document.createElement('div')
+          cap.className = 'imgcap'
+          cap.textContent = label
+          box.append(cap)
+          if (!img) {
+            box.append(Object.assign(document.createElement('div'), { className: 'note', textContent: cls === 'before' ? 'Added in this change.' : 'Deleted in this change.' }))
+            return box
+          }
+          const frame = document.createElement('div')
+          frame.className = 'imgframe'
+          const el = document.createElement('img')
+          el.src = `data:${mime};base64,${img.data}`
+          const meta = document.createElement('div')
+          meta.className = 'imgmeta'
+          meta.textContent = kb(img.size)
+          el.addEventListener('load', () => { meta.textContent = `${el.naturalWidth} × ${el.naturalHeight} · ${kb(img.size)}` })
+          frame.append(el)
+          box.append(frame, meta)
+          return box
         }
+        const wrap = document.createElement('div')
+        wrap.className = 'imgdiff'
+        wrap.append(side(doc.left || 'Before', left, 'before'), side(doc.right || 'After', right, 'after'))
+        $('body').replaceChildren(wrap)
+      }
+
+      function render() {
+        $('inline').classList.toggle('on', mode === 'inline')
+        $('split').classList.toggle('on', mode === 'split')
+        if (!doc) return
+        if (doc.image) return renderImage()
+        $('title').textContent = doc.title || ''
         $('left').textContent = doc.left || ''
         $('right').textContent = doc.right || ''
+        $('head').hidden = mode !== 'split'
         document.title = doc.title || ''
-        const list = rows(doc.diff || '')
-        if (!list.length) {
-          $('body').replaceChildren(Object.assign(document.createElement('div'), { className: 'note', textContent: doc.empty || 'No textual changes.' }))
+        const lines = parse(doc.diff || '')
+        const lang = languageOf(doc.path || (doc.title || '').replace(/ \(.*$/, ''))
+        const leftHl = highlightSide(lines.filter((x) => x.kind === 'ctx' || x.kind === 'del').map((x) => ({ n: x.l, text: x.text })), lang)
+        const rightHl = highlightSide(lines.filter((x) => x.kind === 'ctx' || x.kind === 'ins').map((x) => ({ n: x.r, text: x.text })), lang)
+        const hl = (x, side) => (side === 'l' ? leftHl?.get(x.l) : rightHl?.get(x.r))
+        if (!lines.length) {
+          $('body').replaceChildren(Object.assign(document.createElement('div'), { className: 'note', textContent: 'No textual changes.' }))
           return
         }
         const table = document.createElement('table')
-        for (const row of list) {
-          const tr = document.createElement('tr')
-          if (row.gap) {
-            tr.className = 'gap'
-            const td = cell('', '⋯')
-            td.colSpan = 4
-            tr.append(td)
-          } else {
-            const L = row.left
-            const R = row.right
-            tr.append(
-              cell(`n ${L ? L.cls || '' : 'empty'}`, L ? L.n : ''), cell(`t ${L ? L.cls || '' : 'empty'}`, L ? L.text : ''),
-              cell(`n sep ${R ? R.cls || '' : 'empty'}`, R ? R.n : ''), cell(`t ${R ? R.cls || '' : 'empty'}`, R ? R.text : ''))
-          }
+        table.className = mode
+        hunkRows = []
+        let prevChange = false
+        const add = (tr, change) => {
+          if (change && !prevChange) hunkRows.push(tr)
+          prevChange = change
           table.append(tr)
         }
+        if (mode === 'inline') {
+          for (const x of lines) {
+            const tr = document.createElement('tr')
+            if (x.kind === 'gap') {
+              tr.className = 'gap'
+              const td = cell('', '⋯')
+              td.colSpan = 3
+              tr.append(td)
+              add(tr, false)
+              continue
+            }
+            const cls = x.kind === 'del' ? 'del' : x.kind === 'ins' ? 'ins' : ''
+            tr.append(cell(`n ${cls}`, x.kind === 'del' ? x.l : x.r), cell(`m ${cls}`, x.kind === 'del' ? '-' : x.kind === 'ins' ? '+' : ''), codeCell(`t ${cls}`, x.text, hl(x, x.kind === 'del' ? 'l' : 'r')))
+            add(tr, x.kind !== 'ctx')
+          }
+        } else {
+          for (const row of pairs(lines)) {
+            const tr = document.createElement('tr')
+            if (row.gap) {
+              tr.className = 'gap'
+              const td = cell('', '⋯')
+              td.colSpan = 4
+              tr.append(td)
+              add(tr, false)
+              continue
+            }
+            const L = row.left
+            const R = row.right
+            const lc = !L ? 'empty' : row.change ? 'del' : ''
+            const rc = !R ? 'empty' : row.change ? 'ins' : ''
+            tr.append(cell(`n ${lc}`, L ? L.l : ''), codeCell(`t ${lc}`, L ? L.text : '', L ? hl(L, 'l') : null), cell(`n sep ${rc}`, R ? R.r : ''), codeCell(`t ${rc}`, R ? R.text : '', R ? hl(R, 'r') : null))
+            add(tr, !!row.change)
+          }
+        }
+        // Cột số dòng/dấu cố định, chữ chia phần còn lại.
+        const cols = mode === 'inline' ? ['52px', '16px', 'auto'] : ['52px', 'auto', '52px', 'auto']
+        const cg = document.createElement('colgroup')
+        for (const w of cols) cg.append(Object.assign(document.createElement('col'), { style: `width:${w}` }))
+        table.prepend(cg)
         $('body').replaceChildren(table)
+        current = -1
       }
+      function go(step) {
+        if (!hunkRows.length) return
+        if (hunkRows[current]) hunkRows[current].classList.remove('cur')
+        current = (current + step + hunkRows.length) % hunkRows.length
+        hunkRows[current].classList.add('cur')
+        hunkRows[current].scrollIntoView({ block: 'center' })
+      }
+      $('prev').addEventListener('click', () => go(-1))
+      $('next').addEventListener('click', () => go(1))
+      $('inline').addEventListener('click', () => { mode = 'inline'; store.set('scm.diff.mode', mode); render() })
+      $('split').addEventListener('click', () => { mode = 'split'; store.set('scm.diff.mode', mode); render() })
 
-      window.orca.document.onDidChange((d) => render(d.content && d.content.kind === 'text' ? d.content.text : ''))
+      window.orca.document.onDidChange((d) => {
+        const text = d.content && d.content.kind === 'text' ? d.content.text : ''
+        try {
+          doc = JSON.parse(text)
+        } catch {
+          doc = null
+          $('body').replaceChildren(Object.assign(document.createElement('div'), { className: 'note', textContent: 'This is not a diff file written by Source Control.' }))
+          return
+        }
+        render()
+        go(1) // như diff editor: mở ra là nhảy tới thay đổi đầu tiên
+      })
     </script>
   </body>
 </html>

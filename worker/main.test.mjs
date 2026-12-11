@@ -76,7 +76,7 @@ test('finds nested repos and runs actions end to end', async () => {
   const repoOf = async (name) => (await handlers['scm.status']()).repos.find((r) => r.path.endsWith(name))
   const api = path.join(root, 'api')
 
-  assert.deepEqual((await repoOf('api')).changes, [{ path: 'x.txt', status: 'U', untracked: true }])
+  assert.deepEqual((await repoOf('api')).changes, [{ path: 'x.txt', status: 'U', untracked: true, add: 1, del: 0 }])
   assert.match((await handlers['scm.diff']({ repo: api, path: 'x.txt', untracked: true })).text, /\+hi/)
   await handlers['scm.run']({ repo: api, action: 'stage', paths: ['x.txt'] })
   assert.equal((await repoOf('api')).staged[0].status, 'A')

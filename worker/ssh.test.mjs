@@ -95,7 +95,7 @@ test('SSH workspace: scan, status, stage, hunk, commit, .gitignore, trash and di
   const status = await handlers['scm.status']()
   assert.equal(status.workspace.host, 'fakehost')
   assert.deepEqual(status.repos.map((r) => r.path), [repo])
-  assert.deepEqual(status.repos[0].changes, [{ path: weird, status: 'U', untracked: true }])
+  assert.deepEqual(status.repos[0].changes, [{ path: weird, status: 'U', untracked: true, add: 2, del: 0 }])
   assert.equal(status.repos[0].state, null)
 
   await handlers['scm.run']({ repo, action: 'stage', paths: [weird] })
@@ -139,4 +139,41 @@ test('SSH host reports a dead connection as unavailable', async () => {
   await chmod(file, 0o755)
   const h = sshHost('deadhost', { sshCommand: file })
   await assert.rejects(h.git('/tmp', ['status']), (e) => e.code === 'unavailable' && /Connection refused/.test(e.message))
+})
+
+test('a git status that is too slow falls back to tracked files only and says so', async () => {
+  const root = await realpath(await mkdtemp(path.join(tmpdir(), 'scm-slow-')))
+  await git(root, ['init', '-q', '-b', 'main'])
+  await git(root, ['config', 'user.email', 't@example.com'])
+  await git(root, ['config', 'user.name', 'T'])
+  await writeFile(path.join(root, 'tracked.txt'), 'a\n')
+  await git(root, ['add', '.'])
+  await git(root, ['commit', '-qm', 'a'])
+  await writeFile(path.join(root, 'tracked.txt'), 'b\n')
+  await writeFile(path.join(root, 'untracked.txt'), 'u\n')
+  // `ssh` giả chậm 3s khi được hỏi file untracked, như một repo ở thư mục home.
+  const file = path.join(await mkdtemp(path.join(tmpdir(), 'scm-bin-')), 'slow-ssh')
+  await writeFile(file, '#!/bin/sh\nwhile [ "$1" = "-o" ]; do shift 2; done\n[ "$1" = "--" ] && shift\nshift\ncase "$1" in *untracked-files=all*) sleep 3;; esac\nexec sh -c "$1"\n')
+  await chmod(file, 0o755)
+  const handlers = {}
+  activate({
+    log() {},
+    panels: { handle: (name, fn) => { handlers[name] = fn }, post() {} },
+    host: {
+      async call(method) {
+        if (method === 'workspace.readContext') return { workspaceId: 'w', displayName: 'home', branch: '' }
+        if (method === 'workspace.list') return { workspaces: [{ id: 'w', kind: 'folder', name: 'home', path: root, branch: null, hostId: 'ssh:x' }] }
+        if (method === 'settings.get') return { settings: { scanDepth: 0 } }
+      }
+    }
+  }, { resolveAlias: async () => 'slowhost', makeSshHost: (alias) => sshHost(alias, { sshCommand: file }), statusTimeoutMs: 500 })
+
+  const first = (await handlers['scm.status']()).repos[0]
+  assert.equal(first.error, undefined)
+  assert.equal(first.untrackedSkipped, true)
+  assert.deepEqual(first.changes, [{ path: 'tracked.txt', status: 'M', add: 1, del: 1 }])
+  const started = Date.now()
+  const again = (await handlers['scm.status']()).repos[0] // nhớ repo chậm: không chờ timeout lần nữa
+  assert.equal(again.untrackedSkipped, true)
+  assert.ok(Date.now() - started < 2500)
 })

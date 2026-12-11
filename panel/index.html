@@ -46,6 +46,7 @@
         color: var(--fg);
         background: var(--bg);
       }
+      svg.i.ci { fill: currentColor; stroke: none; width: 16px; height: 16px; }
       svg.i { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
       button {
         font: inherit;
@@ -152,6 +153,11 @@
       /* Chữ trạng thái như VS Code: sans semibold 12px trong ô 16px, cách mép phải 3px */
       li.file .st, .hfile .st { width: 16px; margin-right: 3px; text-align: center; font: 600 12px var(--orca-font-sans, system-ui, sans-serif); flex-shrink: 0; }
       li.file .st.dot { font-size: 9px; opacity: 0.6; }
+      li.file .cnt { display: flex; gap: 4px; flex-shrink: 0; font-size: 12px; font-variant-numeric: tabular-nums; margin-left: 4px; }
+      li.file .cnt .ins { color: var(--git-added); }
+      li.file .cnt .rem { color: var(--git-deleted); }
+      .gsep { margin-top: 10px; padding-top: 6px; border-top: 1px solid var(--line); }
+      .group .gdesc { color: var(--muted); font-size: 12px; margin-left: 6px; }
       .st.M, .st.T { color: var(--git-modified); } .st.A { color: var(--git-added); } .st.U { color: var(--git-untracked); } .st.D { color: var(--git-deleted); } .st.R, .st.C { color: var(--git-renamed); } .st\! { color: var(--git-conflict); }
       li.file.del .fname { text-decoration: line-through; }
       pre.diff {
@@ -193,6 +199,7 @@
       .pane-header .pdesc b { font-weight: 600; color: var(--muted); }
       .pane-header .pacts { display: none; align-items: center; }
       .pane:hover > .pane-header .pacts, .pane-header:focus-within .pacts { display: flex; }
+      #paneGraph > .pane-header .pacts { display: flex; } /* như Graph của VS Code: action luôn hiện */
       .pane.collapsed .pane-header .pacts { display: none !important; }
       .pane.collapsed > .pane-header .chev svg { transform: rotate(-90deg); }
       .pane-body { flex: 1; min-height: 0; overflow: auto; padding: 2px 6px 8px; }
@@ -218,7 +225,8 @@
       .hrow.current .hl .n, .hrow.current .hl .d { font-weight: 600; }
       .hrow .labels { display: flex; flex-shrink: 0; margin-left: 4px; gap: 4px; }
       .hrow .label { display: flex; align-items: center; border-radius: 10px; line-height: 18px; height: 18px; padding: 0 1px; }
-      .hrow .label svg.i { width: 12px; height: 12px; margin: 0 3px; }
+      .hrow .label svg.i { width: 16px; height: 16px; margin: 1px; }
+      .hrow .label svg.i.ci-branch { width: 12px; height: 12px; margin: 3px; }
       .hrow .label .lc { font-size: 12px; padding-left: 4px; }
       .hrow .label .ln { font-size: 12px; padding-right: 4px; overflow: hidden; text-overflow: ellipsis; max-width: 100px; white-space: nowrap; }
       .hrow .acts { display: none; margin-left: 4px; flex-shrink: 0; }
@@ -227,10 +235,12 @@
       .hfile:hover { background: var(--soft); }
       .hfile .gc { display: flex; flex-shrink: 0; height: 22px; padding-left: 2px; }
       .hfile .fname { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-left: 4px; }
-      .hfile .fi { margin-left: 18px; }
+      .hfile .hind { flex-shrink: 0; }
+      .hfile .chev { display: inline-flex; color: var(--muted); margin-right: 4px; }
+      .hfile.hfolder.closed .chev svg { transform: rotate(-90deg); }
+      .hfile .st.dot { font-size: 9px; opacity: 0.6; }
       .hfile .fname .dir { color: var(--muted); font-size: 11.5px; margin-left: 5px; }
       .hfile.del .fname > .nm { text-decoration: line-through; }
-      .hdiff { margin-left: 30px; }
       .hmore { display: flex; align-items: center; height: 22px; color: var(--muted); font-size: 12px; gap: 4px; cursor: pointer; }
       .hmore .shimmer { flex: 1; height: 8px; margin-right: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--soft), var(--hover), var(--soft)); background-size: 200% 100%; animation: shimmer 1.2s linear infinite; }
       @keyframes shimmer { to { background-position: -200% 0; } }
@@ -238,6 +248,34 @@
       .qi .chk, .qrow .chk { width: 14px; height: 14px; border: 1px solid var(--line); border-radius: 3px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; }
       .qi .chk svg.i, .qrow .chk svg.i { width: 12px; height: 12px; }
       .qsep { font-size: 11px; color: var(--muted); padding: 4px 6px 2px; border-top: 1px solid var(--line); margin-top: 3px; }
+
+      /* Hover commit như VS Code (editorHoverWidget) */
+      .hcard { position: fixed; left: 6px; right: 6px; z-index: 70; overflow: auto; padding: 4px 8px; font-size: 12px; line-height: 1.4;
+        background: var(--bg); background-image: linear-gradient(var(--soft), var(--soft)); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4); }
+      .hcard .hline { padding: 2px 0; overflow-wrap: anywhere; }
+      .hcard svg.i.ci { width: 14px; height: 14px; }
+      .hcard code { font-family: var(--mono); font-size: 11px; padding: 0 3px; border-radius: 3px; background: var(--soft); }
+      .hcard .hline > span:has(> svg.i), .hcard .hcmd > span:has(> svg.i) { vertical-align: -3px; margin-right: 4px; }
+      .hcard .hline svg.i { color: var(--fg); }
+      .hcard .hlink { color: var(--orca-primary, #3794ff); text-decoration: none; font-weight: 600; cursor: pointer; }
+      .hcard .hlink:hover { text-decoration: underline; }
+      .hcard .hcmd { font-weight: 400; margin-right: 8px; }
+      .hcard .hcmd svg.i { color: inherit; }
+      .hcard .hmsg p { margin: 3px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+      .hcard .hmsg ul { margin: 3px 0; padding-left: 16px; list-style: disc; }
+      .hcard .hmsg li { margin: 1px 0; overflow-wrap: anywhere; }
+      .hcard .hsep { height: 1px; background: var(--line); margin: 3px -8px; }
+      .hcard .ins { color: var(--git-added); }
+      .hcard .rem { color: var(--git-deleted); }
+      .hcard .hrefs { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 0; }
+      /* Mũi nhọn chỉ vào hàng đang hover, như thẻ hover của VS Code */
+      .hcard { overflow: visible; }
+      .hcard .hbody { overflow: auto; max-height: inherit; margin: -4px -8px; padding: 4px 8px; }
+      .hcard::before { content: ''; position: absolute; left: var(--arrow-x, 20px); width: 10px; height: 10px; background: inherit; background-color: var(--bg);
+        background-image: linear-gradient(var(--soft), var(--soft)); border: 1px solid var(--line); transform: rotate(45deg); }
+      .hcard.down::before { top: -6px; border-right: 0; border-bottom: 0; }
+      .hcard.up::before { bottom: -6px; border-left: 0; border-top: 0; }
+      .hcard .hpill { display: inline-flex; align-items: center; gap: 4px; padding: 0 8px 0 4px; border-radius: 10px; line-height: 18px; font-size: 12px; background: var(--badge-bg); color: var(--badge-fg); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
       /* Menu (drill-down submenus, so it fits a narrow sidebar) */
       .menu {
@@ -331,41 +369,50 @@
 
       // Icons: Lucide-style 24px stroke paths (static strings).
       const ICONS = {
-        chevron: '<path d="m6 9 6 6 6-6"/>',
-        right: '<path d="m9 18 6-6-6-6"/>',
-        repo: '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>',
-        branch: '<line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/>',
-        sync: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
-        refresh: '<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>',
-        check: '<path d="M20 6 9 17l-5-5"/>',
-        more: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
-        publish: '<path d="M12 13v8"/><path d="M4 14.9A7 7 0 1 1 15.7 8h1.8a4.5 4.5 0 0 1 2.5 8.2"/><path d="m8 17 4-4 4 4"/>',
-        plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
-        minus: '<path d="M5 12h14"/>',
-        file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>',
-        ignore: '<circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/>',
-        filter: '<path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z"/>',
         current: '<circle cx="12" cy="12" r="3"/><path d="M3 12h6"/><path d="M15 12h6"/>',
-        incoming: '<path d="M17 7 7 17"/><path d="M17 17H7V7"/>',
-        discard: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
-        clone: '<path d="M12 15V3"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>',
-        collapse: '<path d="m7 20 5-5 5 5"/><path d="m7 4 5 5 5-5"/>',
-        expand: '<path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>',
-        history: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
-        close: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
-        tag: '<path d="M12.6 2.6A2 2 0 0 0 11.2 2H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8.7 8.7a2.4 2.4 0 0 0 3.4 0l6.6-6.6a2.4 2.4 0 0 0 0-3.4z"/><circle cx="7.5" cy="7.5" r=".5"/>',
-        cloud: '<path d="M17.5 19H9a7 7 0 1 1 6.7-9h1.8a4.5 4.5 0 1 1 0 9Z"/>',
-        target: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
-        diffMultiple: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M9 10h6"/><path d="M12 13V7"/><path d="M9 17h6"/>',
-        fetch: '<path d="M12 13v8"/><path d="M4 14.9A7 7 0 1 1 15.7 8h1.8a4.5 4.5 0 0 1 2.5 8.2"/><path d="m8 17 4 4 4-4"/>',
-        arrowDown: '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',
-        arrowUp: '<path d="M12 19V5"/><path d="m5 12 7-7 7 7"/>'
+        incoming: '<path d="M17 7 7 17"/><path d="M17 17H7V7"/>'
+      }
+      // Codicon của VS Code (CC BY 4.0, xem NOTICE): mọi icon VS Code có sẵn đều lấy từ đây; ICONS (Lucide của rekanara)
+      // chỉ còn cho những icon VS Code không có (Accept Current / Incoming).
+      const CODICONS = {
+        branch: '<path d="M14 5.5C14 4.121 12.879 3 11.5 3C10.121 3 9 4.121 9 5.5C9 6.682 9.826 7.669 10.93 7.928C10.744 8.546 10.177 9 9.5 9H6.5C5.935 9 5.419 9.195 5 9.512V4.949C6.14 4.717 7 3.707 7 2.5C7 1.121 5.879 0 4.5 0C3.121 0 2 1.121 2 2.5C2 3.708 2.86 4.717 4 4.949V11.05C2.86 11.282 2 12.292 2 13.499C2 14.878 3.121 15.999 4.5 15.999C5.879 15.999 7 14.878 7 13.499C7 12.317 6.174 11.33 5.07 11.071C5.256 10.453 5.823 9.999 6.5 9.999H9.5C10.723 9.999 11.74 9.115 11.954 7.953C13.116 7.738 14 6.723 14 5.5ZM3 2.5C3 1.673 3.673 1 4.5 1C5.327 1 6 1.673 6 2.5C6 3.327 5.327 4 4.5 4C3.673 4 3 3.327 3 2.5ZM6 13.5C6 14.327 5.327 15 4.5 15C3.673 15 3 14.327 3 13.5C3 12.673 3.673 12 4.5 12C5.327 12 6 12.673 6 13.5ZM11.5 7C10.673 7 10 6.327 10 5.5C10 4.673 10.673 4 11.5 4C12.327 4 13 4.673 13 5.5C13 6.327 12.327 7 11.5 7Z"/>',
+        target: '<path d="M9 8C9 8.552 8.552 9 8 9C7.448 9 7 8.552 7 8C7 7.448 7.448 7 8 7C8.552 7 9 7.448 9 8ZM12 8C12 10.209 10.209 12 8 12C5.791 12 4 10.209 4 8C4 5.791 5.791 4 8 4C10.209 4 12 5.791 12 8ZM11 8C11 6.343 9.657 5 8 5C6.343 5 5 6.343 5 8C5 9.657 6.343 11 8 11C9.657 11 11 9.657 11 8ZM15 8C15 11.866 11.866 15 8 15C4.134 15 1 11.866 1 8C1 4.134 4.134 1 8 1C11.866 1 15 4.134 15 8ZM14 8C14 4.686 11.314 2 8 2C4.686 2 2 4.686 2 8C2 11.314 4.686 14 8 14C11.314 14 14 11.314 14 8Z"/>',
+        cloud: '<path d="M8 4C6.34315 4 5 5.34315 5 7C5 7.27614 4.77614 7.5 4.5 7.5H4.25C3.00736 7.5 2 8.50736 2 9.75C2 10.9926 3.00736 12 4.25 12H11.75C12.9926 12 14 10.9926 14 9.75C14 8.50736 12.9926 7.5 11.75 7.5H11.5C11.2239 7.5 11 7.27614 11 7C11 5.34315 9.65685 4 8 4ZM4.03004 6.50733C4.27283 4.53062 5.95767 3 8 3C10.0423 3 11.7272 4.53063 11.97 6.50733C13.6623 6.62043 15 8.029 15 9.75C15 11.5449 13.5449 13 11.75 13H4.25C2.45507 13 1 11.5449 1 9.75C1 8.029 2.33769 6.62043 4.03004 6.50733Z"/>',
+        tag: '<path d="M11 6C10.4477 6 10 5.55228 10 5C10 4.44772 10.4477 4 11 4C11.5523 4 12 4.44772 12 5C12 5.55228 11.5523 6 11 6ZM2.58722 10.1357C1.80426 9.3566 1.80426 8.0934 2.58722 7.31428L7.32688 2.59785C7.70082 2.22574 8.20735 2.01572 8.73617 2.01353L11.9867 2.00002C13.1029 1.99538 14.008 2.89877 13.9999 4.00947L13.9755 7.3725C13.9717 7.89662 13.7608 8.3982 13.3884 8.76882L8.71865 13.4157C7.93569 14.1948 6.66627 14.1948 5.88331 13.4157L2.58722 10.1357ZM3.29605 8.01964C2.90458 8.4092 2.90458 9.0408 3.29606 9.43036L6.59214 12.7103C6.98362 13.0999 7.61834 13.0999 8.00982 12.7103L12.6795 8.06346C12.8658 7.87815 12.9712 7.62736 12.9731 7.3653L12.9975 4.00227C13.0016 3.44692 12.549 2.99522 11.9909 2.99754L8.74036 3.01105C8.47595 3.01215 8.22268 3.11716 8.03571 3.30321L3.29605 8.01964Z"/>',
+        account: '<path d="M6 5C6 3.89543 6.89543 3 8 3C9.10457 3 10 3.89543 10 5C10 6.10457 9.10457 7 8 7C6.89543 7 6 6.10457 6 5ZM5.49998 8L10.5 8C11.3284 8 12 8.67157 12 9.5C12 10.6161 11.541 11.5103 10.7879 12.1148C10.0466 12.7098 9.05308 13 8 13C6.94692 13 5.95342 12.7098 5.21215 12.1148C4.45897 11.5103 4 10.6161 4 9.5C4 8.67161 4.67156 8 5.49998 8ZM8 0C3.58172 0 0 3.58172 0 8C0 12.4183 3.58172 16 8 16C12.4183 16 16 12.4183 16 8C16 3.58172 12.4183 0 8 0ZM1 8C1 4.13401 4.13401 1 8 1C11.866 1 15 4.13401 15 8C15 11.866 11.866 15 8 15C4.13401 15 1 11.866 1 8Z"/>',
+        history: '<path d="M7.99909 3C10.7605 3 12.9991 5.23858 12.9991 8C12.9991 10.7614 10.7605 13 7.99909 13C5.39117 13 3.2491 11.003 3.0195 8.45512C2.99471 8.1801 2.75167 7.97723 2.47664 8.00202C2.20161 8.0268 1.99875 8.26985 2.02353 8.54488C2.29916 11.6035 4.86898 14 7.99909 14C11.3128 14 13.9991 11.3137 13.9991 8C13.9991 4.68629 11.3128 2 7.99909 2C6.20656 2 4.59815 2.78613 3.49909 4.03138V2.5C3.49909 2.22386 3.27524 2 2.99909 2C2.72295 2 2.49909 2.22386 2.49909 2.5V5.5C2.49909 5.77614 2.72295 6 2.99909 6H3.08812C3.09498 6.00014 3.10184 6.00014 3.10868 6H5.99909C6.27524 6 6.49909 5.77614 6.49909 5.5C6.49909 5.22386 6.27524 5 5.99909 5H3.99863C4.91128 3.78495 6.36382 3 7.99909 3ZM7.99909 5.5C7.99909 5.22386 7.77524 5 7.49909 5C7.22295 5 6.99909 5.22386 6.99909 5.5V8.5C6.99909 8.77614 7.22295 9 7.49909 9H9.49909C9.77524 9 9.99909 8.77614 9.99909 8.5C9.99909 8.22386 9.77524 8 9.49909 8H7.99909V5.5Z"/>',
+        commit: '<path d="M11.5 8C11.5 6.24 10.194 4.779 8.5 4.536V1.5C8.5 1.224 8.276 1 8 1C7.724 1 7.5 1.224 7.5 1.5V4.536C5.806 4.779 4.5 6.24 4.5 8C4.5 9.76 5.806 11.221 7.5 11.464V14.5C7.5 14.776 7.724 15 8 15C8.276 15 8.5 14.776 8.5 14.5V11.464C10.194 11.221 11.5 9.76 11.5 8ZM8 10.5C6.621 10.5 5.5 9.378 5.5 8C5.5 6.622 6.621 5.5 8 5.5C9.379 5.5 10.5 6.622 10.5 8C10.5 9.378 9.379 10.5 8 10.5Z"/>',
+        copy: '<path d="M3 5V12.73C2.4 12.38 2 11.74 2 11V5C2 2.79 3.79 1 6 1H9C9.74 1 10.38 1.4 10.73 2H6C4.35 2 3 3.35 3 5ZM11 15H6C4.897 15 4 14.103 4 13V5C4 3.897 4.897 3 6 3H11C12.103 3 13 3.897 13 5V13C13 14.103 12.103 15 11 15ZM12 5C12 4.448 11.552 4 11 4H6C5.448 4 5 4.448 5 5V13C5 13.552 5.448 14 6 14H11C11.552 14 12 13.552 12 13V5Z"/>',
+        chevron: '<path d="M3.14598 5.85423L7.64598 10.3542C7.84098 10.5492 8.15798 10.5492 8.35298 10.3542L12.853 5.85423C13.048 5.65923 13.048 5.34223 12.853 5.14723C12.658 4.95223 12.341 4.95223 12.146 5.14723L7.99998 9.29323L3.85398 5.14723C3.65898 4.95223 3.34198 4.95223 3.14698 5.14723C2.95198 5.34223 2.95098 5.65923 3.14598 5.85423Z"/>',
+        right: '<path d="M6.14601 3.14579C5.95101 3.34079 5.95101 3.65779 6.14601 3.85279L10.292 7.99879L6.14601 12.1448C5.95101 12.3398 5.95101 12.6568 6.14601 12.8518C6.34101 13.0468 6.65801 13.0468 6.85301 12.8518L11.353 8.35179C11.548 8.15679 11.548 7.83979 11.353 7.64478L6.85301 3.14479C6.65801 2.94979 6.34101 2.95079 6.14601 3.14579Z"/>',
+        repo: '<path d="M12.5 12C12.776 12 13 11.776 13 11.5V3C13 1.895 12.105 1 11 1H5C3.895 1 3 1.895 3 3V13C3 14.105 3.895 15 5 15V15.5C5 15.702 5.122 15.885 5.309 15.962C5.495 16.039 5.711 15.997 5.854 15.854L6.5 15.208L7.146 15.854C7.242 15.95 7.37 16 7.5 16C7.564 16 7.63 15.987 7.691 15.962C7.878 15.885 8 15.702 8 15.5V15H12.5C12.776 15 13 14.776 13 14.5C13 14.224 12.776 14 12.5 14H8V13.5C8 13.224 7.776 13 7.5 13H5.5C5.224 13 5 13.224 5 13.5V14C4.448 14 4 13.552 4 13V12H12.5ZM4 3C4 2.448 4.448 2 5 2H11C11.552 2 12 2.448 12 3V11H4V3Z"/>',
+        sync: '<path d="M14 3.5V6.5C14 6.78 13.78 7 13.5 7H10.5C10.22 7 9.99999 6.78 9.99999 6.5C9.99999 6.22 10.22 6 10.5 6H12.58C11.78 4.17 10.01 3 7.99999 3C5.77999 3 3.79999 4.5 3.18999 6.64C3.12999 6.86 2.92999 7 2.70999 7C2.65999 7 2.61999 7 2.56999 6.98C2.29999 6.9 2.14999 6.63 2.22999 6.36C2.95999 3.79 5.32999 2 7.99999 2C10.05 2 11.91 3.02 13 4.69V3.5C13 3.22 13.22 3 13.5 3C13.78 3 14 3.22 14 3.5ZM13.42 9.02C13.16 8.95 12.88 9.1 12.8 9.37C12.19 11.51 10.22 13.01 7.98999 13.01C5.97999 13.01 4.20999 11.84 3.40999 10.01H5.48999C5.76999 10.01 5.98999 9.79 5.98999 9.51C5.98999 9.23 5.76999 9.01 5.48999 9.01H2.48999C2.20999 9.01 1.98999 9.23 1.98999 9.51V12.51C1.98999 12.79 2.20999 13.01 2.48999 13.01C2.76999 13.01 2.98999 12.79 2.98999 12.51V11.32C4.07999 12.98 5.93999 14.01 7.98999 14.01C10.66 14.01 13.03 12.22 13.76 9.65C13.84 9.38 13.68 9.11 13.41 9.03L13.42 9.02Z"/>',
+        refresh: '<path d="M3 8C3 5.23858 5.23858 3 8 3C9.63527 3 11.0878 3.78495 12.0005 5H10C9.72386 5 9.5 5.22386 9.5 5.5C9.5 5.77614 9.72386 6 10 6H12.8904C12.8973 6.00014 12.9041 6.00014 12.911 6H13C13.2761 6 13.5 5.77614 13.5 5.5V2.5C13.5 2.22386 13.2761 2 13 2C12.7239 2 12.5 2.22386 12.5 2.5V4.03138C11.4009 2.78613 9.79253 2 8 2C4.68629 2 2 4.68629 2 8C2 11.3137 4.68629 14 8 14C11.1301 14 13.6999 11.6035 13.9756 8.54488C14.0003 8.26985 13.7975 8.0268 13.5225 8.00202C13.2474 7.97723 13.0044 8.1801 12.9796 8.45512C12.75 11.003 10.6079 13 8 13C5.23858 13 3 10.7614 3 8Z"/>',
+        check: '<path d="M13.6572 3.13573C13.8583 2.9465 14.175 2.95614 14.3643 3.15722C14.5535 3.35831 14.5438 3.675 14.3428 3.86425L5.84277 11.8642C5.64597 12.0494 5.33756 12.0446 5.14648 11.8535L1.64648 8.35351C1.45121 8.15824 1.45121 7.84174 1.64648 7.64647C1.84174 7.45121 2.15825 7.45121 2.35351 7.64647L5.50976 10.8027L13.6572 3.13573Z"/>',
+        more: '<path d="M5 8C5 8.55229 4.55228 9 4 9C3.44772 9 3 8.55229 3 8C3 7.44772 3.44772 7 4 7C4.55228 7 5 7.44772 5 8ZM9 8C9 8.55229 8.55229 9 8 9C7.44772 9 7 8.55229 7 8C7 7.44772 7.44772 7 8 7C8.55229 7 9 7.44772 9 8ZM12 9C12.5523 9 13 8.55229 13 8C13 7.44772 12.5523 7 12 7C11.4477 7 11 7.44772 11 8C11 8.55229 11.4477 9 12 9Z"/>',
+        publish: '<path d="M11.5 7C9.015 7 7 9.015 7 11.5C7 13.985 9.015 16 11.5 16C13.985 16 16 13.985 16 11.5C16 9.015 13.985 7 11.5 7ZM13.854 11.854C13.659 12.049 13.342 12.049 13.147 11.854L12.001 10.708V14.001C12.001 14.277 11.777 14.501 11.501 14.501C11.225 14.501 11.001 14.277 11.001 14.001V10.708L9.855 11.854C9.66 12.049 9.343 12.049 9.148 11.854C8.953 11.659 8.953 11.342 9.148 11.147L11.148 9.147C11.196 9.099 11.251 9.063 11.31 9.039C11.368 9.015 11.432 9.001 11.498 9.001H11.504C11.571 9.001 11.634 9.015 11.692 9.039C11.75 9.063 11.805 9.099 11.852 9.145L11.855 9.148L13.855 11.148C14.05 11.343 14.05 11.66 13.855 11.855L13.854 11.854ZM4.25 12H6V13H4.25C2.455 13 1 11.545 1 9.75C1 8.029 2.338 6.62 4.03 6.507C4.273 4.53 5.958 3 8 3C9.862 3 11.411 4.278 11.857 6H10.811C10.397 4.838 9.303 4 8 4C6.343 4 5 5.343 5 7C5 7.276 4.776 7.5 4.5 7.5H4.25C3.007 7.5 2 8.507 2 9.75C2 10.993 3.007 12 4.25 12Z"/>',
+        plus: '<path d="M8 1.5C8 1.22386 7.77614 1 7.5 1C7.22386 1 7 1.22386 7 1.5V7H1.5C1.22386 7 1 7.22386 1 7.5C1 7.77614 1.22386 8 1.5 8H7V13.5C7 13.7761 7.22386 14 7.5 14C7.77614 14 8 13.7761 8 13.5V8H13.5C13.7761 8 14 7.77614 14 7.5C14 7.22386 13.7761 7 13.5 7H8V1.5Z"/>',
+        minus: '<path d="M1 7.5C1 7.22386 1.22386 7 1.5 7H13.5C13.7761 7 14 7.22386 14 7.5C14 7.77614 13.7761 8 13.5 8H1.5C1.22386 8 1 7.77614 1 7.5Z"/>',
+        file: '<path fill-rule="evenodd" clip-rule="evenodd" d="M8.58594 1.00098C8.98394 1.00098 9.36646 1.15943 9.64746 1.44043L12.5605 4.35352C12.8415 4.63552 13.001 5.01704 13.001 5.41504V13.001C13.001 14.106 12.106 15.001 11.001 15.001H5.00098C3.89599 15.001 3.00098 14.106 3.00098 13.001V6.00098H4.00098V13.001C4.00098 13.553 4.44899 14.001 5.00098 14.001H11.001C11.553 14.001 12.001 13.553 12.001 13.001V6.00098H9.50098C8.67299 6.00096 8.00098 5.32897 8.00098 4.50098V2.00098C7.99198 1.97699 7.98265 1.9527 7.97266 1.92871C7.89674 1.74704 7.78717 1.5812 7.64746 1.44238L7.20605 1.00098H8.58594ZM9 4.5C9 4.776 9.224 5 9.5 5H11.793L9 2.20703V4.5Z"/><path d="M4.5 0C4.63299 0 4.75952 0.0534683 4.85352 0.147461L6.85352 2.14746C6.90042 2.19336 6.93789 2.24775 6.96289 2.30859C6.98789 2.36959 7.00097 2.43498 7.00098 2.50098C7.00098 2.56698 6.98789 2.63236 6.96289 2.69336C6.93789 2.75323 6.90043 2.80956 6.85352 2.85547L4.85352 4.85547C4.75956 4.94917 4.63278 5.00195 4.5 5.00195C4.36722 5.00195 4.24044 4.94917 4.14648 4.85547C4.05248 4.76147 3.99902 4.63398 3.99902 4.50098C3.99903 4.36799 4.05249 4.24146 4.14648 4.14746L5.29297 3.00098H2.5C2.10201 3.00098 1.72045 3.15944 1.43945 3.44043C1.15846 3.72242 1.00001 4.10298 1 4.50098V5.50098C1 5.63398 0.947516 5.76147 0.853516 5.85547C0.759563 5.94817 0.632774 6.00098 0.5 6.00098C0.367225 6.00098 0.240437 5.94917 0.146484 5.85547C0.0534844 5.76147 0 5.63398 0 5.50098V4.50098C6.17892e-06 3.83799 0.263427 3.20239 0.732422 2.7334C1.20142 2.26441 1.83701 2.00098 2.5 2.00098H5.29297L4.14648 0.855469C4.05248 0.761469 3.99902 0.633977 3.99902 0.500977C3.99903 0.367985 4.05249 0.241455 4.14648 0.147461C4.24048 0.0534683 4.36701 0 4.5 0Z"/>',
+        filter: '<path d="M9.5 14H6.5C6.224 14 6 13.776 6 13.5V9.329C6 8.928 5.844 8.552 5.561 8.268L1.561 4.268C1.205 3.911 1 3.418 1 2.914C1 1.858 1.858 1 2.914 1H13.086C14.142 1 15 1.858 15 2.914C15 3.417 14.796 3.911 14.439 4.267L10.439 8.267C10.156 8.551 10 8.927 10 9.328V13.499C10 13.775 9.776 13.999 9.5 13.999V14ZM7 13H9V9.329C9 8.661 9.26 8.033 9.732 7.561L13.732 3.561C13.902 3.391 14 3.155 14 2.915C14 2.411 13.59 2.001 13.086 2.001H2.914C2.41 2.001 2 2.411 2 2.915C2 3.155 2.098 3.391 2.268 3.562L6.268 7.562C6.741 8.034 7 8.662 7 9.33V13.001V13Z"/>',
+        discard: '<path d="M3.00098 2.5C3.00098 2.22386 3.22483 2 3.50098 2C3.77712 2 4.00098 2.22386 4.00098 2.5V6.34262L7.17202 3.17157C8.73412 1.60948 11.2668 1.60948 12.8289 3.17157C14.391 4.73367 14.391 7.26633 12.8289 8.82843L7.80375 13.8536C7.60849 14.0488 7.2919 14.0488 7.09664 13.8536C6.90138 13.6583 6.90138 13.3417 7.09664 13.1464L12.1218 8.12132C13.2933 6.94975 13.2933 5.05025 12.1218 3.87868C10.9502 2.70711 9.0507 2.70711 7.87913 3.87868L4.75781 7H8.50098C8.77712 7 9.00098 7.22386 9.00098 7.5C9.00098 7.77614 8.77712 8 8.50098 8H3.60098C3.26961 8 3.00098 7.73137 3.00098 7.4V2.5Z"/>',
+        clone: '<path d="M6.352 4.147L7.498 5.293V0.5C7.498 0.224 7.722 0 7.998 0C8.274 0 8.498 0.224 8.498 0.5V5.294L9.644 4.148C9.742 4.05 9.87 4.002 9.998 4.002C10.126 4.002 10.254 4.052 10.352 4.148C10.547 4.343 10.547 4.66 10.352 4.855L8.352 6.855C8.157 7.05 7.841 7.05 7.646 6.855L5.646 4.855C5.451 4.66 5.451 4.343 5.646 4.148C5.841 3.953 6.157 3.951 6.352 4.147ZM12.5 12C12.776 12 13 11.776 13 11.5V3C13 1.895 12.105 1 11 1H10V2H11C11.552 2 12 2.448 12 3V11H4V3C4 2.448 4.448 2 5 2H6V1H5C3.895 1 3 1.895 3 3V13C3 14.105 3.895 15 5 15V15.5C5 15.702 5.122 15.885 5.309 15.962C5.495 16.039 5.711 15.997 5.854 15.854L6.5 15.208L7.146 15.854C7.242 15.95 7.37 16 7.5 16C7.564 16 7.63 15.987 7.691 15.962C7.878 15.885 8 15.702 8 15.5V15H12.5C12.776 15 13 14.776 13 14.5C13 14.224 12.776 14 12.5 14H8V13.5C8 13.224 7.776 13 7.5 13H5.5C5.224 13 5 13.224 5 13.5V14C4.448 14 4 13.552 4 13V12H12.5Z"/>',
+        collapse: '<path d="M14 4.27051C14.5999 4.62053 15 5.26009 15 6V11C15 13.21 13.21 15 11 15H6C5.26009 15 4.62053 14.5999 4.27051 14H11C12.65 14 14 12.65 14 11V4.27051Z"/><path d="M9.5 7C9.776 7 10 7.224 10 7.5C10 7.776 9.776 8 9.5 8H5.5C5.224 8 5 7.776 5 7.5C5 7.224 5.224 7 5.5 7H9.5Z"/><path fill-rule="evenodd" clip-rule="evenodd" d="M11 2C12.103 2 13 2.897 13 4V11C13 12.103 12.103 13 11 13H4C2.897 13 2 12.103 2 11V4C2 2.897 2.897 2 4 2H11ZM4 3C3.449 3 3 3.449 3 4V11C3 11.552 3.449 12 4 12H11C11.551 12 12 11.552 12 11V4C12 3.449 11.551 3 11 3H4Z"/>',
+        expand: '<path d="M15 6V11C15 13.21 13.21 15 11 15H6C5.26 15 4.62 14.6 4.27 14H11C12.65 14 14 12.65 14 11V4.27C14.6 4.62 15 5.26 15 6ZM11 13H4C2.897 13 2 12.103 2 11V4C2 2.897 2.897 2 4 2H11C12.103 2 13 2.897 13 4V11C13 12.103 12.103 13 11 13ZM4 12H11C11.551 12 12 11.552 12 11V4C12 3.449 11.551 3 11 3H4C3.449 3 3 3.449 3 4V11C3 11.552 3.449 12 4 12ZM9.5 7H8V5.5C8 5.224 7.776 5 7.5 5C7.224 5 7 5.224 7 5.5V7H5.5C5.224 7 5 7.224 5 7.5C5 7.776 5.224 8 5.5 8H7V9.5C7 9.776 7.224 10 7.5 10C7.776 10 8 9.776 8 9.5V8H9.5C9.776 8 10 7.776 10 7.5C10 7.224 9.776 7 9.5 7Z"/>',
+        close: '<path d="M13.85 13.1502C14.05 13.3502 14.05 13.6602 13.85 13.8602C13.75 13.9602 13.62 14.0102 13.5 14.0102C13.38 14.0102 13.24 13.9602 13.15 13.8602L8 8.71023L2.85 13.8602C2.75 13.9602 2.62 14.0102 2.5 14.0102C2.38 14.0102 2.24 13.9602 2.15 13.8602C1.95 13.6602 1.95 13.3502 2.15 13.1502L7.3 8.00023L2.15 2.85023C1.95 2.65023 1.95 2.34023 2.15 2.14023C2.35 1.94023 2.66 1.94023 2.86 2.14023L8.01 7.29023L13.16 2.14023C13.36 1.94023 13.67 1.94023 13.87 2.14023C14.07 2.34023 14.07 2.65023 13.87 2.85023L8.72 8.00023L13.87 13.1502H13.85Z"/>',
+        diffMultiple: '<path d="M13 12V4.414C13 4.014 12.844 3.637 12.561 3.353L9.64602 0.439C9.36302 0.156 8.98602 0 8.58502 0H3.99902C2.89602 0 1.99902 0.897 1.99902 2V12C1.99902 13.103 2.89602 14 3.99902 14H10.999C12.102 14 12.999 13.103 12.999 12H13ZM3.00002 12V2C3.00002 1.449 3.44902 1 4.00002 1H8.58602C8.71702 1 8.84602 1.053 8.94002 1.146L11.854 4.06C11.947 4.153 12 4.282 12 4.414V12C12 12.551 11.551 13 11 13H4.00002C3.44902 13 3.00002 12.551 3.00002 12ZM15 6.41V12C15 14.21 13.21 16 11 16H6.00002C5.26002 16 4.62002 15.6 4.27002 15H11C12.65 15 14 13.65 14 12V4.79L14.56 5.35C14.84 5.64 15 6.01 15 6.41ZM10 5.499C10 5.775 9.77602 5.999 9.50002 5.999H8.00002V7.499C8.00002 7.775 7.77602 7.999 7.50002 7.999C7.22402 7.999 7.00002 7.775 7.00002 7.499V5.999H5.50002C5.22402 5.999 5.00002 5.775 5.00002 5.499C5.00002 5.223 5.22402 4.999 5.50002 4.999H7.00002V3.499C7.00002 3.223 7.22402 2.999 7.50002 2.999C7.77602 2.999 8.00002 3.223 8.00002 3.499V4.999H9.50002C9.77602 4.999 10 5.223 10 5.499ZM10 10.499C10 10.775 9.77602 10.999 9.50002 10.999H5.50002C5.22402 10.999 5.00002 10.775 5.00002 10.499C5.00002 10.223 5.22402 9.999 5.50002 9.999H9.50002C9.77602 9.999 10 10.223 10 10.499Z"/>',
+        fetch: '<path d="M7.5 3C7.776 3 8 2.776 8 2.5V1.5C8 1.224 7.776 1 7.5 1C7.224 1 7 1.224 7 1.5V2.5C7 2.776 7.224 3 7.5 3Z"/><path d="M7.5 10C7.372 10 7.245 9.95 7.15 9.85L4.15 6.85C4.05 6.755 4 6.628 4 6.5C4 6.372 4.05 6.245 4.15 6.15C4.245 6.05 4.373 6 4.5 6C4.627 6 4.755 6.05 4.85 6.15L7 8.29V7.5C7 7.22 7.22 7 7.5 7C7.78 7 8 7.22 8 7.5V8.29L10.15 6.15C10.245 6.05 10.372 6 10.5 6C10.628 6 10.755 6.05 10.85 6.15C10.95 6.245 11 6.373 11 6.5C11 6.627 10.95 6.755 10.85 6.85L7.85 9.85C7.755 9.95 7.628 10 7.5 10Z"/><path fill-rule="evenodd" clip-rule="evenodd" d="M9.95 13H12.5C12.78 13 13 13.22 13 13.5C13 13.78 12.78 14 12.5 14H9.95C9.72 15.14 8.71 16 7.5 16C6.29 16 5.28 15.14 5.05 14H2.5C2.22 14 2 13.78 2 13.5C2 13.22 2.22 13 2.5 13H5.05C5.28 11.86 6.29 11 7.5 11C8.71 11 9.72 11.86 9.95 13ZM7.5 15C8.15 15 8.71 14.58 8.91 14C8.97 13.84 9 13.68 9 13.5C9 13.32 8.97 13.16 8.91 13C8.71 12.42 8.15 12 7.5 12C6.85 12 6.29 12.42 6.09 13C6.03 13.16 6 13.32 6 13.5C6 13.68 6.03 13.84 6.09 14C6.29 14.58 6.85 15 7.5 15Z"/><path d="M8 5.5C8 5.776 7.776 6 7.5 6C7.224 6 7 5.776 7 5.5V4.5C7 4.224 7.224 4 7.5 4C7.776 4 8 4.224 8 4.5V5.5Z"/>',
+        pull: '<path d="M4.85 6.15C4.755 6.05 4.627 6 4.5 6C4.372 6 4.245 6.05 4.15 6.15C4.05 6.245 4 6.373 4 6.5C4 6.627 4.05 6.755 4.15 6.85L7.15 9.85C7.245 9.95 7.372 10 7.5 10C7.628 10 7.755 9.95 7.85 9.85L10.85 6.85C10.95 6.755 11 6.628 11 6.5C11 6.372 10.95 6.245 10.85 6.15C10.755 6.05 10.627 6 10.5 6C10.373 6 10.245 6.05 10.15 6.15L8 8.29V1.5C8 1.22 7.78 1 7.5 1C7.22 1 7 1.22 7 1.5V8.29L4.85 6.15Z"/><path fill-rule="evenodd" clip-rule="evenodd" d="M9.95 13H12.5C12.78 13 13 13.22 13 13.5C13 13.78 12.78 14 12.5 14H9.95C9.72 15.14 8.71 16 7.5 16C6.29 16 5.28 15.14 5.05 14H2.5C2.22 14 2 13.78 2 13.5C2 13.22 2.22 13 2.5 13H5.05C5.28 11.86 6.29 11 7.5 11C8.71 11 9.72 11.86 9.95 13ZM6.09 14C6.29 14.58 6.85 15 7.5 15C8.15 15 8.71 14.58 8.91 14C8.97 13.84 9 13.68 9 13.5C9 13.32 8.97 13.16 8.91 13C8.71 12.42 8.15 12 7.5 12C6.85 12 6.29 12.42 6.09 13C6.03 13.16 6 13.32 6 13.5C6 13.68 6.03 13.84 6.09 14Z"/>',
+        push: '<path d="M4.85 4.85C4.755 4.95 4.627 5 4.5 5C4.372 5 4.245 4.95 4.15 4.85C4.05 4.755 4 4.627 4 4.5C4 4.373 4.05 4.245 4.15 4.15L7.15 1.15C7.245 1.05 7.372 1 7.5 1C7.628 1 7.755 1.05 7.85 1.15L10.85 4.15C10.95 4.245 11 4.372 11 4.5C11 4.628 10.95 4.755 10.85 4.85C10.755 4.95 10.627 5 10.5 5C10.373 5 10.245 4.95 10.15 4.85L8 2.71V9.5C8 9.78 7.78 10 7.5 10C7.22 10 7 9.78 7 9.5V2.71L4.85 4.85Z"/><path fill-rule="evenodd" clip-rule="evenodd" d="M9.95 13H12.5C12.78 13 13 13.22 13 13.5C13 13.78 12.78 14 12.5 14H9.95C9.72 15.14 8.71 16 7.5 16C6.29 16 5.28 15.14 5.05 14H2.5C2.22 14 2 13.78 2 13.5C2 13.22 2.22 13 2.5 13H5.05C5.28 11.86 6.29 11 7.5 11C8.71 11 9.72 11.86 9.95 13ZM6.09 14C6.29 14.58 6.85 15 7.5 15C8.15 15 8.71 14.58 8.91 14C8.97 13.84 9 13.68 9 13.5C9 13.32 8.97 13.16 8.91 13C8.71 12.42 8.15 12 7.5 12C6.85 12 6.29 12.42 6.09 13C6.03 13.16 6 13.32 6 13.5C6 13.68 6.03 13.84 6.09 14Z"/>',
+        arrowUp: '<path d="M13.854 7.14576L8.85401 2.14576C8.65901 1.95076 8.34201 1.95076 8.14701 2.14576L3.14601 7.14576C2.95101 7.34076 2.95101 7.65776 3.14601 7.85276C3.34101 8.04776 3.65801 8.04776 3.85301 7.85276L7.99901 3.70676V13.4998C7.99901 13.7758 8.22301 13.9998 8.49901 13.9998C8.77501 13.9998 8.99901 13.7758 8.99901 13.4998V3.70676L13.145 7.85276C13.243 7.95076 13.371 7.99876 13.499 7.99876C13.627 7.99876 13.755 7.94976 13.853 7.85276C14.048 7.65776 14.048 7.34076 13.853 7.14576H13.854Z"/>'
       }
       function icon(name, cls) {
         const span = document.createElement('span')
         span.className = cls || ''
         span.style.display = 'inline-flex'
-        span.innerHTML = `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`
+        span.innerHTML = CODICONS[name]
+          ? `<svg class="i ci ci-${name}" viewBox="0 0 16 16" aria-hidden="true">${CODICONS[name]}</svg>`
+          : `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`
         return span
       }
       function el(tag, props, ...children) {
@@ -572,6 +619,8 @@
         else if (e.key === 'ArrowLeft' && level > 0) { e.preventDefault(); back() }
       })
       addEventListener('blur', closeMenu)
+      addEventListener('blur', () => hideHover())
+      document.addEventListener('scroll', () => hideHover(), true)
       addEventListener('resize', closeMenu)
 
       // ---------- quick pick / input box ----------
@@ -991,7 +1040,7 @@
       const graph = {
         repo: null, filter: 'auto', page: null, items: [], allRefs: [], key: '',
         loading: false, error: null, selected: null,
-        expanded: new Set(), files: new Map(), diffs: new Map()
+        expanded: new Set(), files: new Map()
       }
       const storeGet = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v) } catch { return d } }
       const storeSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch {} }
@@ -1028,7 +1077,7 @@
           if (reset) {
             graph.items = res.items
             graph.allRefs = res.allRefs || []
-            graph.expanded.clear(); graph.files.clear(); graph.diffs.clear()
+            graph.expanded.clear(); graph.files.clear()
           } else {
             const have = new Set(graph.items.map((i) => i.id))
             graph.items = graph.items.concat(res.items.filter((i) => !have.has(i.id)))
@@ -1093,12 +1142,123 @@
         for (const [n, u] of units) if (s >= n) { const v = Math.floor(s / n); return `${v} ${u}${v === 1 ? '' : 's'} ago` }
         return 'now'
       }
-      function commitTooltip(item) {
-        if (!item.timestamp) return item.subject
+      // Hover của commit như VS Code (extensions/git/src/hover.ts + scmHistory.ts toHistoryItemHoverContent):
+      // tác giả + thời gian, co-author, message dạng markdown | thống kê | ref | lệnh. Hiện sau HOVER_DELAY (nhanh hơn VS Code).
+      const HOVER_DELAY = 300
+      const HOVER_GRACE = 150
+      let hoverEl = null
+      let hoverTimer = null
+      let hoverHideTimer = null
+      const longDate = (ms) => new Intl.DateTimeFormat(window.orca.locale || 'en-US', { dateStyle: 'long', timeStyle: 'short' }).format(new Date(ms))
+      const mailLink = (name, email) => {
+        const a = el('a', { className: 'hlink', textContent: name, href: '#', title: email })
+        a.addEventListener('click', (e) => { e.preventDefault(); window.orca.shell?.openExternal(`mailto:${email}`).catch(() => {}) })
+        return a
+      }
+      // Một dòng chữ: `code` thành chữ code, `<email>` thành link, như markdown của VS Code.
+      function inlineText(text) {
+        const out = []
+        for (const [k, part] of text.split(/(`[^`]+`)/).entries()) {
+          if (k % 2) { out.push(el('code', { textContent: part.slice(1, -1) })); continue }
+          let last = 0
+          for (const m of part.matchAll(/<([^<>\s]+@[^<>\s]+)>/g)) {
+            out.push(part.slice(last, m.index), mailLink(m[1], m[1]))
+            last = m.index + m[0].length
+          }
+          out.push(part.slice(last))
+        }
+        return out
+      }
+      // Markdown tối giản cho commit message, đọc theo dòng như CommonMark: "- " / "* " mở một mục danh sách (kể cả
+      // ngay sau một đoạn văn), dòng thụt vào nối tiếp mục đó; dòng trống hoặc dòng thường không thụt thì kết thúc danh sách;
+      // còn lại mỗi dòng một đoạn như VS Code.
+      function messageView(message) {
+        const box = el('div', { className: 'hmsg' })
+        let ul = null
+        for (const line of message.split('\n')) {
+          if (!line.trim()) { ul = null; continue }
+          const bullet = /^\s*[-*] (.*)$/.exec(line)
+          if (bullet) {
+            if (!ul) box.append(ul = el('ul'))
+            ul.append(el('li', {}, ...inlineText(bullet[1])))
+          } else if (ul && /^\s+\S/.test(line)) {
+            ul.lastChild.append(' ', ...inlineText(line.trim()))
+          } else {
+            ul = null
+            box.append(el('p', {}, ...inlineText(line)))
+          }
+        }
+        return box
+      }
+      function hoverCard(repo, vm) {
+        const item = vm.historyItem
+        const card = el('div', { className: 'hcard', role: 'tooltip' })
+        const sep = () => el('div', { className: 'hsep' })
+        const coAuthors = [...item.message.matchAll(/^Co-authored-by:\s*(.+?)\s*<([^<>]+)>\s*$/gim)].map((m) => ({ name: m[1], email: m[2] }))
+        card.append(
+          el('div', { className: 'hline' }, icon('account'), mailLink(item.author, item.authorEmail), ', ', icon('history'),
+            `${relTime(item.timestamp)} (${longDate(item.timestamp)})`),
+          ...coAuthors.map((c) => el('div', { className: 'hline' }, icon('account'), mailLink(c.name, c.email), el('i', { textContent: ' (Co-author)' }))),
+          messageView(item.message))
         const st = item.statistics
-        const stats = st ? `\n\n${st.files} file${st.files === 1 ? '' : 's'} changed${st.insertions ? `, ${st.insertions} insertion${st.insertions === 1 ? '' : 's'}(+)` : ''}${st.deletions ? `, ${st.deletions} deletion${st.deletions === 1 ? '' : 's'}(-)` : ''}` : ''
-        const refs = (item.references || []).length ? `\n\n${item.references.map((r) => r.name).join(', ')}` : ''
-        return `${item.author}, ${relTime(item.timestamp)} (${new Date(item.timestamp).toLocaleString()})\n\n${item.message}${stats}${refs}\n\n${item.displayId}`
+        if (st) {
+          card.append(sep(), el('div', { className: 'hline' }, `${st.files} file${st.files === 1 ? '' : 's'} changed`,
+            st.insertions ? ', ' : '', st.insertions ? el('span', { className: 'ins', textContent: `${st.insertions} insertion${st.insertions === 1 ? '' : 's'}(+)` }) : '',
+            st.deletions ? ', ' : '', st.deletions ? el('span', { className: 'rem', textContent: `${st.deletions} deletion${st.deletions === 1 ? '' : 's'}(-)` }) : ''))
+        }
+        if ((item.references || []).length) {
+          const pills = el('div', { className: 'hrefs' })
+          for (const r of item.references) {
+            const pill = el('span', { className: 'hpill', title: r.name }, icon(REF_ICON[r.icon] || 'branch'), el('span', { textContent: r.name }))
+            if (r.color) { pill.style.background = G.cssColor(r.color); pill.style.color = 'var(--bg)' }
+            pills.append(pill)
+          }
+          card.append(sep(), pills)
+        }
+        const open = el('a', { className: 'hlink hcmd', href: '#', title: 'Open Commit' }, icon('commit'), item.displayId)
+        open.addEventListener('click', (e) => { e.preventDefault(); hideHover(); openCommitChanges(repo, vm) })
+        const copy = el('a', { className: 'hlink hcmd', href: '#', title: 'Copy Commit Hash' }, icon('copy'))
+        copy.addEventListener('click', (e) => { e.preventDefault(); copyText(item.id) })
+        card.append(sep(), el('div', { className: 'hline' }, open, copy))
+        const body = el('div', { className: 'hbody' }, ...card.childNodes)
+        card.replaceChildren(body)
+        card.addEventListener('mouseenter', () => clearTimeout(hoverHideTimer))
+        card.addEventListener('mouseleave', () => scheduleHideHover())
+        return card
+      }
+      function showHover(row, repo, vm) {
+        hideHover()
+        hoverEl = hoverCard(repo, vm)
+        document.body.append(hoverEl)
+        // Panel hẹp: thẻ rộng gần hết panel, nằm dưới hàng (không đủ chỗ thì lên trên), có mũi nhọn chỉ vào hàng.
+        const r = row.getBoundingClientRect()
+        const below = innerHeight - r.bottom - 8
+        const above = r.top - 8
+        const down = hoverEl.offsetHeight <= below || below >= above
+        hoverEl.style.maxHeight = `${Math.max(80, down ? below : above)}px`
+        hoverEl.classList.add(down ? 'down' : 'up')
+        hoverEl.style.setProperty('--arrow-x', `${Math.min(innerWidth - 40, Math.max(14, (hoverPointerX ?? r.left + 30) - 12))}px`)
+        // Luôn neo bằng `top` (tính từ chiều cao thật) để viewport đổi cỡ cũng không xô thẻ đè lên hàng.
+        hoverEl.style.top = `${down ? r.bottom + 7 : Math.max(6, r.top - 7 - hoverEl.offsetHeight)}px`
+      }
+      function hideHover() {
+        clearTimeout(hoverTimer)
+        clearTimeout(hoverHideTimer)
+        if (hoverEl) hoverEl.remove()
+        hoverEl = null
+      }
+      const scheduleHideHover = () => { clearTimeout(hoverHideTimer); hoverHideTimer = setTimeout(hideHover, HOVER_GRACE) }
+      let hoverPointerX = null // mũi nhọn chỉ đúng chỗ con trỏ đang đứng trên hàng
+      function attachHover(row, repo, vm) {
+        row.addEventListener('mousemove', (e) => { hoverPointerX = e.clientX })
+        row.addEventListener('mouseenter', (e) => {
+          hoverPointerX = e.clientX
+          clearTimeout(hoverTimer)
+          clearTimeout(hoverHideTimer)
+          hoverTimer = setTimeout(() => showHover(row, repo, vm), hoverEl ? 0 : HOVER_DELAY)
+        })
+        row.addEventListener('mouseleave', () => { clearTimeout(hoverTimer); scheduleHideHover() })
+        row.addEventListener('mousedown', hideHover)
       }
 
       // Range cho Incoming/Outgoing (VP:396-413): mergeBase..remote / mergeBase..current.
@@ -1141,20 +1301,6 @@
         }
         renderGraph()
       }
-      async function toggleGraphFileDiff(repo, vm, f) {
-        const key = `${vm.historyItem.id}|${f.path}`
-        if (graph.diffs.has(key)) { graph.diffs.delete(key); return renderGraph() }
-        try {
-          const text = isSynthetic(vm)
-            ? (await plugin.request('scm.compare', { repo: repo.path, from: syntheticRange(vm).from, to: syntheticRange(vm).to, path: f.path })).text
-            : (await plugin.request('scm.show', { repo: repo.path, hash: vm.historyItem.id, path: f.path })).text
-          graph.diffs.set(key, text || '(no textual changes)')
-        } catch (e) {
-          showError(e.message || String(e))
-        }
-        renderGraph()
-      }
-
       async function compareCommit(repo, item, from, label) {
         try {
           const { text } = await plugin.request('scm.compare', { repo: repo.path, from, to: item.id })
@@ -1263,6 +1409,9 @@
         if (row) row.scrollIntoView({ block: 'center' })
       }
       let graphVms = []
+      const graphView = Object.assign({ mode: 'list' }, storeGet('scm.graph.view', {}))
+      const setGraphView = (mode) => { graphView.mode = mode; storeSet('scm.graph.view', graphView); renderGraph() }
+      const closedGraphFolders = new Set() // `${commit}|${folder}`
       // Dòng Load More hiện khi commit cuối còn lane đi tiếp xuống dưới (VP:1098-1107).
       const graphHasMore = () => graphVms.length > 0 && graphVms.at(-1).outputSwimlanes.length > 0
 
@@ -1281,18 +1430,24 @@
           ib('branch', 'History Item Reference Picker', (b) => pickGraphRefs(repo, b), filterLabel()),
           ib('target', 'Go to Current History Item', goToCurrent),
           ib('fetch', 'Fetch From All Remotes', () => run(repo, 'fetchAll')),
-          ib('arrowDown', 'Pull', () => run(repo, 'pull')),
+          ib('pull', 'Pull', () => run(repo, 'pull')),
         )
         tools.at(-1).disabled = !(curInFilter && repo.upstream)
         tools.at(-3).disabled = !curInFilter
-        if (onBranch && !repo.upstream && repo.remotes.length) {
+        // Như VS Code (PKG:752-757): nhánh chưa có upstream thì là Publish; repo chưa có remote thì Publish sẽ báo cần thêm remote.
+        if (onBranch && !repo.upstream) {
           tools.push(ib('publish', 'Publish Branch...', async () => { const remote = await pickRemote(repo, `Publish ${repo.branch} to`); if (remote) run(repo, 'publish', { remote }) }))
         } else {
-          const b = ib('arrowUp', 'Push', () => run(repo, 'push'))
+          const b = ib('push', 'Push', () => run(repo, 'push'))
           b.disabled = !repo.upstream
           tools.push(b)
         }
         tools.push(ib('refresh', 'Refresh', () => { graph.key = repoKey(repo); loadGraph(true) }))
+        // `...` của Graph (VP:327-359): View as List / Tree cho file của commit, lưu riêng như scm.graphView.viewMode.
+        tools.push(ib('more', 'More Actions...', (b) => openMenu(b, [
+          { label: 'View as List', checked: graphView.mode === 'list', run: () => setGraphView('list') },
+          { label: 'View as Tree', checked: graphView.mode === 'tree', run: () => setGraphView('tree') }
+        ])))
         return tools
       }
 
@@ -1316,13 +1471,14 @@
           const open = graph.expanded.has(item.id)
           const row = el('div', {
             className: `hrow${vm.kind === 'HEAD' ? ' current' : ''}${open ? ' expanded' : ''}${graph.selected === item.id ? ' sel' : ''}`,
-            title: synthetic ? '' : commitTooltip(item), tabIndex: 0
+            tabIndex: 0
           }, gc,
           el('span', { className: 'hl' }, el('span', { className: 'n', textContent: item.subject }), item.author ? el('span', { className: 'd', textContent: item.author }) : null),
           el('span', { className: 'labels' }, ...badges(item)),
           el('span', { className: 'acts' }, ib('diffMultiple', 'Open Changes', () => openCommitChanges(repo, vm))))
           row.dataset.id = item.id
           row.addEventListener('click', () => toggleGraphItem(repo, vm))
+          if (!synthetic && item.timestamp) attachHover(row, repo, vm)
           row.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target === row) toggleGraphItem(repo, vm) })
           if (!synthetic) {
             row.addEventListener('contextmenu', (e) => {
@@ -1334,21 +1490,44 @@
           }
           rows.push(row)
           if (!open || !graph.files.has(item.id)) return
-          // Dòng file: vẽ các lane đang mở, lane của commit đậm 3px (VP:821-831).
+          // Dòng file: vẽ các lane đang mở, lane của commit đậm 3px (VP:821-831). List: tên + thư mục; Tree: folder trước,
+          // gộp folder một con, thụt 8px mỗi cấp (VP:1036-1071).
           const lanes = G.renderSCMHistoryGraphPlaceholder(vm.outputSwimlanes, G.getHistoryItemIndex(vm))
-          for (const f of graph.files.get(item.id)) {
+          const laneCell = () => { const gc = el('span', { className: 'gc' }); gc.innerHTML = lanes; return gc }
+          const extra = isSynthetic(vm) ? { from: syntheticRange(vm).from, to: syntheticRange(vm).to } : { hash: item.id }
+          const fileRow = (f, depth) => {
             const slash = f.path.lastIndexOf('/')
-            const fgc = el('span', { className: 'gc' })
-            fgc.innerHTML = lanes
-            const frow = el('div', { className: `hfile${f.status === 'D' ? ' del' : ''}`, title: `${f.orig ? `${f.orig} → ` : ''}${f.path}`, tabIndex: 0 }, fgc, iconImg(fileIconPath(f.path)) || '',
-              el('span', { className: 'fname' }, el('span', { className: 'nm', textContent: f.path.slice(slash + 1) }), slash > 0 ? el('span', { className: 'dir', textContent: f.path.slice(0, slash) }) : null),
+            const frow = el('div', { className: `hfile${f.status === 'D' ? ' del' : ''}`, title: `${f.orig ? `${f.orig} → ` : ''}${f.path}`, tabIndex: 0 }, laneCell(),
+              el('span', { className: 'hind', style: `width:${depth == null ? 18 : 18 + depth * 8 + 19}px` }),
+              iconImg(fileIconPath(f.path)) || '',
+              el('span', { className: 'fname' }, el('span', { className: 'nm', textContent: f.path.slice(slash + 1) }), slash > 0 && depth == null ? el('span', { className: 'dir', textContent: f.path.slice(0, slash) }) : null),
               el('span', { className: `st ${f.status}`, textContent: f.status }))
-            frow.addEventListener('click', () => toggleGraphFileDiff(repo, vm, f))
-            frow.addEventListener('keydown', (e) => { if (e.key === 'Enter') toggleGraphFileDiff(repo, vm, f) })
+            // Như VS Code: bấm file của commit là mở diff parent ↔ commit (Incoming/Outgoing: merge base ↔ ref).
+            const openTab = () => openDiffTab(repo, f, null, extra)
+            frow.addEventListener('click', openTab)
+            frow.addEventListener('keydown', (e) => { if (e.key === 'Enter') openTab() })
             rows.push(frow)
-            const diff = graph.diffs.get(`${item.id}|${f.path}`)
-            if (diff) rows.push(el('div', { className: 'hdiff' }, diffView(diff)))
           }
+          const folderRow = (node, depth) => {
+            const key = `${item.id}|${node.path}`
+            const isOpen = !closedGraphFolders.has(key)
+            const all = []
+            const collect = (n) => { all.push(...n.files); n.dirs.forEach(collect) }
+            collect(node)
+            const worst = ['D', 'M', 'T', 'A', 'R', 'C'].find((st) => all.some((x) => x.status === st)) || 'M'
+            const frow = el('div', { className: `hfile hfolder${isOpen ? '' : ' closed'}`, title: node.path, tabIndex: 0 }, laneCell(),
+              el('span', { className: 'hind', style: `width:${18 + depth * 8}px` }), icon('chevron', 'chev'), iconImg(folderIconPath(node.name, isOpen)) || '',
+              el('span', { className: 'fname' }, el('span', { className: 'nm', textContent: node.name })),
+              el('span', { className: `st dot ${worst}`, textContent: '●' }))
+            const toggle = () => { isOpen ? closedGraphFolders.add(key) : closedGraphFolders.delete(key); renderGraph() }
+            frow.addEventListener('click', toggle)
+            frow.addEventListener('keydown', (e) => { if (e.key === 'Enter') toggle() })
+            rows.push(frow)
+            if (isOpen) walk(node, depth + 1)
+          }
+          const walk = (node, depth) => { node.dirs.forEach((d) => folderRow(d, depth)); node.files.forEach((f) => fileRow(f, depth)) }
+          if (graphView.mode === 'tree') walk(fileTree(graph.files.get(item.id)), 0)
+          else graph.files.get(item.id).forEach((f) => fileRow(f))
           if (!graph.files.get(item.id).length) rows.push(el('div', { className: 'note', textContent: 'No file changes.' }))
         })
         if (moreObserver) { moreObserver.disconnect(); moreObserver = null }
@@ -1365,6 +1544,7 @@
         if (graph.error) rows.unshift(el('div', { className: 'note', textContent: graph.error }))
         else if (!rows.length) rows.push(el('div', { className: 'note', textContent: graph.loading || !graph.page ? 'Loading…' : 'The selected source control provider does not have any source control history items.' }))
         box.replaceChildren(...rows)
+        if (hoverEl && !hoverEl.matches(':hover')) hideHover()
         box.scrollTop = scroll
       }
 
@@ -1425,6 +1605,7 @@
       function statusText(f) {
         if (f.status === '!') return CONFLICT_TEXT[f.xy] || 'Conflict'
         if (f.untracked) return 'Untracked'
+        if (f.committed) return { M: 'Modified', A: 'Added', D: 'Deleted', R: 'Renamed', C: 'Copied', T: 'Type Changed' }[f.status] || f.status
         if (f.index) return { M: 'Index Modified', A: 'Index Added', D: 'Index Deleted', R: 'Index Renamed', C: 'Index Copied', T: 'Type Changed' }[f.status] || f.status
         return { M: 'Modified', D: 'Deleted', A: 'Intent to Add', R: 'Intent to Rename', T: 'Type Changed' }[f.status] || f.status
       }
@@ -1474,12 +1655,31 @@
         }
         run(repo, 'stage', paths ? { paths } : {})
       }
-      async function openDiffTab(repo, f, staged) {
+      // Mở diff 2 cột trong tab. `kind`: changes | staged | committed; hoặc truyền `extra` ({ hash } / { from, to }) từ Graph.
+      async function openDiffTab(repo, f, kind, extra) {
+        // Changes / Staged: diff editor gốc của Orca; không mở được thì dùng tab `.scmdiff`.
+        if (!extra && (kind === 'changes' || kind === 'staged')) {
+          try {
+            if ((await plugin.request('scm.openNativeDiff', { repo: repo.path, path: f.path, staged: kind === 'staged' })).opened) return
+          } catch {}
+        }
+        const params = { repo: repo.path, path: f.path, ...(f.orig ? { orig: f.orig } : {}) }
+        if (extra) Object.assign(params, extra)
+        else if (kind === 'staged') params.staged = true
+        else if (kind === 'committed') Object.assign(params, { from: repo.committed.baseRef, to: 'HEAD' })
+        else if (f.untracked) params.untracked = true
         try {
-          await plugin.request('scm.openDiffTab', { repo: repo.path, path: f.path, staged, untracked: !!f.untracked })
+          await plugin.request('scm.openDiffTab', params)
         } catch (e) {
           showError(e.message || String(e))
         }
+      }
+      // "+21 -3" như Source Control của Orca; file nhị phân (không có số) thì để trống.
+      function lineCounts(f) {
+        if (f.add == null && f.del == null) return ''
+        return el('span', { className: 'cnt' },
+          f.add ? el('span', { className: 'ins', textContent: `+${f.add}` }) : null,
+          f.del ? el('span', { className: 'rem', textContent: `-${f.del}` }) : null)
       }
       // Bản HEAD của file, chỉ đọc (Open File (HEAD)): Orca không mở được nội dung ảo nên hiện trong hộp thoại.
       async function openFileHead(repo, f) {
@@ -1497,16 +1697,20 @@
         const paths = files.map((x) => x.path)
         const tracked = !f.untracked
         const changes = kind === 'changes'
-        const openChanges = { label: diffs.has(`${repo.path}|${staged}|${f.path}`) ? 'Hide Changes' : 'Open Changes', run: () => toggleDiff(repo, f, staged, slot) }
-        const openTab = { label: 'Open Changes in Editor Tab', run: () => openDiffTab(repo, f, staged) }
+        const openChanges = { label: 'Open Changes', run: () => openDiffTab(repo, f, kind) }
+        // Diff ngay dưới hàng (của rekanara) giữ lại vì có stage/discard từng hunk.
+        const inline = { label: diffs.has(`${repo.path}|${staged}|${f.path}`) ? 'Hide Inline Diff' : 'Show Inline Diff', run: () => toggleDiff(repo, f, staged, slot) }
         const openFileItem = { label: 'Open File', run: () => openFile(repo, f), disabled: f.status === 'D' }
         const headItem = { label: 'Open File (HEAD)', run: () => openFileHead(repo, f), disabled: f.untracked || (staged && f.status === 'A') }
         if (kind === 'conflicts') {
           return [openFileItem, '-', { label: 'Stage Changes', run: () => stageFiles(repo, paths, kind) }, '-',
             { label: 'Copy Relative Path', run: () => copyText(f.path) }]
         }
+        if (kind === 'committed') {
+          return [openChanges, openFileItem, '-', { label: 'File History', run: () => fileHistory(repo, f.path) }, '-', { label: 'Copy Relative Path', run: () => copyText(f.path) }]
+        }
         return [
-          openChanges, openTab, openFileItem, headItem,
+          openChanges, inline, openFileItem, headItem,
           '-',
           staged ? { label: 'Unstage Changes', run: () => run(repo, 'unstage', { paths }) } : null,
           changes ? { label: 'Discard Changes', run: () => discardFiles(repo, files) } : null,
@@ -1731,10 +1935,12 @@
       const closedFolders = new Set() // `${repo}|${kind}|${folder}`
       const closedGroups = new Set() // `${repo}|${kind}`
 
-      function fileGroup(repo, title, files, kind, alwaysShow = false) {
+      // `kind`: conflicts | staged | changes | committed (chỉ đọc: file khác giữa nhánh và base, như Orca).
+      function fileGroup(repo, title, files, kind, alwaysShow = false, desc = '') {
         if (!files.length && !alwaysShow) return null
         const staged = kind === 'staged'
-        files = sortFiles(staged ? files.map((f) => ({ ...f, index: true })) : files)
+        const committed = kind === 'committed'
+        files = sortFiles(staged || committed ? files.map((f) => ({ ...f, [committed ? 'committed' : 'index']: true })) : files)
         const acts = el('span', { className: 'acts' })
         // In a rebase git's "ours" is the branch being rebased onto and "theirs" is your commit.
         const sides = repo.state === 'rebase'
@@ -1755,7 +1961,7 @@
             ib('plus', 'Stage All Merge Changes', () => stageFiles(repo, all, 'conflicts')))
         } else if (staged) {
           acts.append(ib('minus', 'Unstage All Changes', () => run(repo, 'unstage')))
-        } else {
+        } else if (!committed) {
           acts.append(
             ib('discard', 'Discard All Changes', () => discardAllChanges(repo)),
             ib('plus', 'Stage All Changes', () => run(repo, 'stage'))
@@ -1763,7 +1969,7 @@
         }
         const groupKey = `${repo.path}|${kind}`
         const groupOpen = !closedGroups.has(groupKey)
-        const head = el('div', { className: `group${groupOpen ? '' : ' closed'}`, tabIndex: 0 }, icon('chevron', 'chev'), el('span', { className: 'grow', textContent: title }), acts, el('span', { className: 'badge', textContent: String(files.length) }))
+        const head = el('div', { className: `group${groupOpen ? '' : ' closed'}`, tabIndex: 0 }, icon('chevron', 'chev'), el('span', { className: 'grow' }, title, desc ? el('span', { className: 'gdesc', textContent: desc }) : null), acts, el('span', { className: 'badge', textContent: String(files.length) }))
         const toggleGroup = () => { groupOpen ? closedGroups.add(groupKey) : closedGroups.delete(groupKey); render() }
         head.addEventListener('click', (e) => { if (!e.target.closest('button')) toggleGroup() })
         head.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target === head) toggleGroup() })
@@ -1792,16 +1998,18 @@
           const slot = el('div')
           const key = `${repo.path}|${staged}|${f.path}`
           if (diffs.has(key)) slot.append(diffView(diffs.get(key).text, repo, f, staged))
+          // Như VS Code (git.openDiffOnClick): bấm là mở diff trong tab; file conflict thì mở file có marker.
+          const open = () => (kind === 'conflicts' ? openFile(repo, f) : openDiffTab(repo, f, kind))
           name.addEventListener('click', (e) => {
             if (e.metaKey || e.ctrlKey || e.shiftKey) return select(f, e)
             if (selection.paths.size) { selection = { group: '', paths: new Set(), anchor: null }; render() }
-            toggleDiff(repo, f, staged, slot)
+            open()
           })
-          name.addEventListener('keydown', (e) => { if (e.key === 'Enter') toggleDiff(repo, f, staged, slot) })
+          name.addEventListener('keydown', (e) => { if (e.key === 'Enter') open() })
           const fa = el('span', { className: 'acts' })
           if (f.status !== 'D') fa.append(ib('file', 'Open File', () => openFile(repo, f)))
           const many = picked(f).length > 1 ? ` (${picked(f).length} files)` : ''
-          if (staged) fa.append(ib('minus', `Unstage Changes${many}`, () => run(repo, 'unstage', { paths: picked(f).map((x) => x.path) })))
+          if (committed) { /* chỉ đọc */ } else if (staged) fa.append(ib('minus', `Unstage Changes${many}`, () => run(repo, 'unstage', { paths: picked(f).map((x) => x.path) })))
           else {
             if (kind === 'conflicts') {
               fa.append(
@@ -1819,7 +2027,7 @@
             e.preventDefault()
             openMenu({ getBoundingClientRect: () => ({ left: e.clientX, right: e.clientX + 200, top: e.clientY, bottom: e.clientY }) }, fileMenu(repo, f, staged, slot, kind, picked(f)))
           })
-          row.append(iconImg(fileIconPath(f.path)) || '', name, fa, el('span', { className: `st ${f.status}`, textContent: f.status, title: statusText(f) }))
+          row.append(iconImg(fileIconPath(f.path)) || '', name, fa, lineCounts(f), el('span', { className: `st ${f.status}`, textContent: f.status, title: statusText(f) }))
           list.append(row, slot)
         }
         // Folder ở tree mode: action giống nhóm nhưng chỉ cho file trong folder (scm/resourceFolder/context).
@@ -1831,7 +2039,7 @@
           collect(node)
           const paths = all.map((f) => f.path)
           const fa = el('span', { className: 'acts' })
-          if (staged) fa.append(ib('minus', 'Unstage Changes', () => run(repo, 'unstage', { paths })))
+          if (committed) { /* chỉ đọc */ } else if (staged) fa.append(ib('minus', 'Unstage Changes', () => run(repo, 'unstage', { paths })))
           else if (kind === 'conflicts') fa.append(ib('plus', 'Stage Changes', () => stageFiles(repo, paths, kind)))
           else fa.append(ib('discard', 'Discard Changes', () => discardFiles(repo, all)), ib('plus', 'Stage Changes', () => stageFiles(repo, paths, kind)))
           // Dấu chấm màu như decoration của folder trong VS Code: màu của thay đổi "nặng" nhất bên trong.
@@ -2065,6 +2273,7 @@
         requestAnimationFrame(grow)
         body.append(box,
           repo.tooMany ? el('div', { className: 'validation', textContent: `Too many changes were detected. Only the first ${data.statusLimit} changes will be shown below.` }) : '',
+          repo.untrackedSkipped ? el('div', { className: 'validation', textContent: 'Untracked files are hidden: Git took too long to list them (a very large folder, e.g. a repository at your home folder). Add big folders to .gitignore to see them again.' }) : '',
           actionButtonView(repo))
 
         // Không có thay đổi nào thì ẩn cả các nhóm (SVP:2607-2610); có thì "Changes" luôn hiện.
@@ -2075,6 +2284,13 @@
             fileGroup(repo, 'Staged Changes', repo.staged, 'staged') || '',
             fileGroup(repo, 'Changes', repo.changes, 'changes', true) || ''
           )
+        }
+        const c = repo.committed
+        if (c && c.files.length) {
+          // Tách nhóm Committed (đã commit trên nhánh) khỏi các nhóm thay đổi đang làm.
+          const g = fileGroup(repo, 'Committed', c.files, 'committed', false, `vs ${c.base}`)
+          g.classList.add('gsep')
+          body.append(g)
         }
         if (history.has(repo.path)) body.append(historyView(repo))
         if (busy) body.querySelectorAll('button, textarea').forEach((b) => { b.disabled = true })

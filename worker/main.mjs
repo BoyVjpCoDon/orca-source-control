@@ -11,6 +11,11 @@ import { iconThemeReader } from './icons.mjs'
 const MAX_DIFF = 200_000
 // VS Code dùng git.statusLimit 10000; ở đây thấp hơn để một repo vẫn nằm dưới trần 1 MiB của panel ↔ worker.
 export const STATUS_LIMIT = 5000
+const UNTRACKED_RETRY_MS = 10 * 60_000
+const MAX_COUNTED_UNTRACKED = 200
+const MAX_IMAGE = 10 * 1024 * 1024
+const IMAGE_MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', ico: 'image/x-icon', svg: 'image/svg+xml', avif: 'image/avif' }
+export const imageMime = (file) => IMAGE_MIME[file.split('.').pop().toLowerCase()] ?? null
 const MAX_OUTPUT = 300
 const NET = 120_000
 const CLONE = 600_000
@@ -225,6 +230,30 @@ export function cloneDirName(url) {
   return last.replace(/\.git$/, '')
 }
 
+// `git diff --numstat -z`: path -> { add, del } (null với file nhị phân). Rename: "A\tD\t\0old\0new\0", lấy path mới.
+export function parseNumstat(out) {
+  const counts = new Map()
+  const t = out.split('\0')
+  for (let i = 0; i < t.length; i++) {
+    const m = /^(\d+|-)\t(\d+|-)\t(.*)$/s.exec(t[i])
+    if (!m) continue
+    let file = m[3]
+    if (!file) { file = t[i + 2]; i += 2 }
+    if (file) counts.set(file, m[1] === '-' ? null : { add: Number(m[1]), del: Number(m[2]) })
+  }
+  return counts
+}
+
+// `git grep --no-index -I -c -z '' -- files`: số dòng của file untracked (file nhị phân bị bỏ qua).
+export function parseLineCounts(out) {
+  const counts = new Map()
+  for (const line of out.split('\n')) {
+    const z = line.lastIndexOf('\0')
+    if (z > 0) counts.set(line.slice(0, z), Number(line.slice(z + 1)))
+  }
+  return counts
+}
+
 // A repository-relative path that stays inside the repository. `P`: path.posix for SSH repos.
 export function safeRelPath(repo, p, P = path) {
   if (typeof p !== 'string' || !p || p.length > 4096 || p.includes('\0') || P.isAbsolute(p)) return false
@@ -232,7 +261,7 @@ export function safeRelPath(repo, p, P = path) {
   return abs.startsWith(repo + P.sep)
 }
 
-export default function activate(orca, { resolveAlias = hostResolver(), makeSshHost = sshHost, iconTheme = iconThemeReader() } = {}) {
+export default function activate(orca, { resolveAlias = hostResolver(), makeSshHost = sshHost, iconTheme = iconThemeReader(), statusTimeoutMs: STATUS_TIMEOUT = 20_000, runOrcaFile = runOrcaJson } = {}) {
   let knownRepos = new Set()
   let root = null // the focused folder, for Clone
   let workspaceId = null // ...and its Orca id, for editor.open
@@ -289,9 +318,105 @@ export default function activate(orca, { resolveAlias = hostResolver(), makeSshH
     return merge ? 'merge' : null
   }
 
+  // `git status` có file untracked. Git chỉ in sau khi duyệt hết cây thư mục, nên repo khổng lồ (vd. `git init` ở ~)
+  // có thể mất vài phút; quá STATUS_TIMEOUT thì bỏ untracked (`-uno`) và nhớ repo đó trong UNTRACKED_RETRY_MS.
+  const slowUntracked = new Map() // `${alias}|${repo}` -> lúc bắt đầu bỏ untracked
+  async function gitStatus(h, repo) {
+    const key = `${h.alias ?? ''}|${repo}`
+    const base = ['status', '--porcelain=v2', '--branch', '-z']
+    if (Date.now() - (slowUntracked.get(key) ?? -Infinity) > UNTRACKED_RETRY_MS) {
+      const r = await h.git(repo, [...base, '--untracked-files=all'], { timeoutMs: STATUS_TIMEOUT })
+      if (!r.timedOut) return { ...r, untrackedSkipped: false }
+      slowUntracked.set(key, Date.now())
+      orca.log(`git status in ${repo} took over ${STATUS_TIMEOUT / 1000}s; untracked files are skipped for now`)
+    }
+    return { ...(await h.git(repo, [...base, '--untracked-files=no'], { timeoutMs: STATUS_TIMEOUT })), untrackedSkipped: true }
+  }
+
+  // Số dòng +/- cho từng file (như Source Control của Orca): unstaged = index↔working tree, staged = HEAD↔index,
+  // untracked = số dòng của file (tối đa MAX_COUNTED_UNTRACKED file).
+  async function withLineCounts(repo, st) {
+    const untracked = st.changes.filter((f) => f.untracked).map((f) => f.path).slice(0, MAX_COUNTED_UNTRACKED)
+    const [wt, idx, lines] = await Promise.all([
+      st.changes.some((f) => !f.untracked) ? gitIn(repo, ['diff', '--numstat', '-z']) : null,
+      st.staged.length ? gitIn(repo, ['diff', '--cached', '--numstat', '-z', '-M']) : null,
+      untracked.length ? gitIn(repo, ['grep', '--no-index', '-I', '-c', '-z', '', '--', ...untracked]) : null
+    ])
+    const wtCounts = wt?.code === 0 ? parseNumstat(wt.stdout) : new Map()
+    const idxCounts = idx?.code === 0 ? parseNumstat(idx.stdout) : new Map()
+    const lineCounts = lines?.code === 0 ? parseLineCounts(lines.stdout) : new Map()
+    const put = (f, c) => (c ? { ...f, add: c.add, del: c.del } : f)
+    return {
+      ...st,
+      staged: st.staged.map((f) => put(f, idxCounts.get(f.path))),
+      changes: st.changes.map((f) => (f.untracked
+        ? (lineCounts.has(f.path) ? { ...f, add: lineCounts.get(f.path), del: 0 } : f)
+        : put(f, wtCounts.get(f.path))))
+    }
+  }
+
+  // Nhóm "Committed" (như Source Control của Orca): file khác giữa merge base với nhánh base và HEAD.
+  // Base: config `branch.<b>.vscode-merge-base` → reflog "Created from" → <remote mặc định>/HEAD → main/master local.
+  // Ẩn khi đang đứng trên chính nhánh base. Cache theo (HEAD, base) nên mỗi lần poll chỉ tốn một `rev-parse`.
+  const baseCache = new Map() // repo -> { branch, at, ref }
+  const committedCache = new Map() // repo -> { key, value }
+  async function committedBase(repo, branch) {
+    const hit = baseCache.get(repo)
+    if (hit && hit.branch === branch && Date.now() - hit.at < 60_000) return hit.ref
+    const list = await gitIn(repo, ['for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/remotes'])
+    const refs = new Set(list.stdout.split('\n').filter(Boolean))
+    const asRef = (name) => [name, `refs/remotes/${name}`, `refs/heads/${name}`].find((r) => refs.has(r)) ?? null
+    let ref = null
+    const cfg = await gitIn(repo, ['config', '--get', `branch.${branch}.vscode-merge-base`])
+    if (cfg.code === 0) ref = asRef(cfg.stdout.trim())
+    if (!ref) {
+      const reflog = await gitIn(repo, ['reflog', 'show', '--format=%gs', `refs/heads/${branch}`])
+      const created = reflog.code === 0 ? /^branch: Created from (\S+)/.exec(reflog.stdout.trim().split('\n').at(-1) ?? '') : null
+      if (created && created[1] !== 'HEAD') ref = asRef(created[1])
+    }
+    if (!ref) {
+      const remotes = await remotesOf(repo)
+      const def = remotes.includes('origin') ? 'origin' : remotes[0]
+      const sym = def ? await gitIn(repo, ['symbolic-ref', '-q', `refs/remotes/${def}/HEAD`]) : null
+      if (sym?.code === 0) ref = asRef(sym.stdout.trim())
+    }
+    if (!ref) ref = ['refs/heads/main', 'refs/heads/master'].find((r) => refs.has(r)) ?? null
+    const short = ref?.replace(/^refs\/(heads|remotes)\//, '')
+    if (ref === `refs/heads/${branch}` || short?.split('/').pop() === branch) ref = null
+    baseCache.set(repo, { branch, at: Date.now(), ref })
+    return ref
+  }
+  async function committedChanges(repo, st) {
+    if (!st.branch || st.detached || !st.oid) return null
+    const ref = await committedBase(repo, st.branch)
+    if (!ref) return null
+    const revs = await gitIn(repo, ['rev-parse', 'HEAD', ref])
+    if (revs.code !== 0) return null
+    const [head, baseOid] = revs.stdout.trim().split('\n')
+    const key = `${head}|${baseOid}`
+    const hit = committedCache.get(repo)
+    if (hit && hit.key === key) return hit.value
+    const mb = await gitIn(repo, ['merge-base', head, baseOid])
+    let value = null
+    if (mb.code === 0) {
+      const from = mb.stdout.trim()
+      const [names, nums] = await Promise.all([
+        gitIn(repo, ['diff', '--name-status', '-z', '-M', from, head]),
+        gitIn(repo, ['diff', '--numstat', '-z', '-M', from, head])
+      ])
+      const counts = parseNumstat(nums.stdout)
+      const files = parseNameStatus(names.stdout).map((f) => (counts.get(f.path) ? { ...f, ...counts.get(f.path) } : f))
+      value = { base: ref.replace(/^refs\/(heads|remotes)\//, ''), baseRef: ref, mergeBase: from, files: files.slice(0, STATUS_LIMIT), tooMany: files.length > STATUS_LIMIT }
+    }
+    committedCache.set(repo, { key, value })
+    return value
+  }
+
   async function repoStatus(repo) {
-    const { code, stdout, stderr } = await gitIn(repo, ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all'])
+    const { code, stdout, stderr, timedOut, untrackedSkipped } = await gitStatus(host, repo)
+    if (timedOut) return { path: repo, error: `git status took longer than ${STATUS_TIMEOUT / 1000}s, even without untracked files.` }
     if (code !== 0) return { path: repo, error: stderr.trim() || `git status exited with ${code}` }
+    const st = parseStatus(stdout)
     const [refs, stash, remotes, state] = await Promise.all([
       gitIn(repo, ['for-each-ref', `--format=%(HEAD)${SEP}%(refname)${SEP}%(upstream:short)${SEP}%(upstream:track)`, 'refs/heads', 'refs/remotes']),
       gitIn(repo, ['stash', 'list', `--format=%gd${SEP}%s`]),
@@ -300,7 +425,9 @@ export default function activate(orca, { resolveAlias = hostResolver(), makeSshH
     ])
     return {
       path: repo,
-      ...parseStatus(stdout),
+      ...(await withLineCounts(repo, st)),
+      untrackedSkipped,
+      committed: await committedChanges(repo, st),
       state,
       branches: refs.code === 0 ? parseRefs(refs.stdout) : { local: [], remote: [] },
       stashes: stash.code === 0 ? parseStashes(stash.stdout) : [],
@@ -385,7 +512,7 @@ export default function activate(orca, { resolveAlias = hostResolver(), makeSshH
     const dir = await h.realpath(workspace.path)
     const found = await h.findRepos(dir, Math.max(0, Math.min(8, Number(scanDepth) || 0)))
     const repos = await Promise.all(found.map(async (r) => {
-      const { code, stdout } = await h.git(r, ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all'])
+      const { code, stdout } = await gitStatus(h, r)
       return code === 0 ? { path: r, ...parseStatus(stdout) } : { path: r, error: true }
     }))
     updateStatusBar(workspace, found, repos)
@@ -715,32 +842,108 @@ export default function activate(orca, { resolveAlias = hostResolver(), makeSshH
     return orca.host.call('editor.open', { workspaceId, path: rel.split(P.sep).join('/') })
   })
 
-  // Prototype diff trong tab (plan bước 6): ghi `<gitdir>/scm-diff/*.scmdiff` (JSON: nhãn + unified diff đủ ngữ cảnh)
-  // rồi mở bằng custom editor `editor/diff.html`. Nhãn theo VS Code: Changes = Index ↔ Working Tree, Staged = HEAD ↔ Index.
-  orca.panels.handle('scm.openDiffTab', async ({ repo, path: file, staged = false, untracked = false } = {}) => {
+  // Diff của Changes / Staged bằng chính diff editor của Orca (`orca file diff`, như Source Control gốc của Orca).
+  // Orca chưa có lệnh cho branch diff hay diff của một commit, nên Committed và Graph vẫn dùng tab `.scmdiff` bên dưới.
+  // Trả { opened: false } khi CLI không mở được (vd. host không hỗ trợ) để panel quay về tab `.scmdiff`.
+  orca.panels.handle('scm.openNativeDiff', async ({ repo, path: file, staged = false } = {}) => {
     checkRepo(repo)
     checkPaths(repo, [file])
-    if (!workspaceId) throw fail('unavailable', 'Orca cannot tell which workspace this folder is.')
+    const worktree = typeof workspaceId === 'string' && workspaceId.includes(':') ? workspaceId : root && `path:${root}`
+    if (!worktree) return { opened: false }
+    const res = await runOrcaFile(['file', 'diff', host.path.join(repo, file), ...(staged ? ['--staged'] : []), '--worktree', worktree, '--focus'])
+    return { opened: !!res?.opened }
+  })
+
+  // Diff 2 cột trong tab (custom editor `editor/diff.html`, file `*.scmdiff`: JSON nhãn + unified diff đủ ngữ cảnh).
+  // Như VS Code bấm vào file là mở diff editor. Loại diff:
+  //   mặc định = Index ↔ Working Tree; `staged` = HEAD ↔ Index; `untracked` = chỉ bản working tree;
+  //   `hash` = parent đầu ↔ commit (Graph); `from`/`to` = merge base của from với to ↔ to (Committed, Incoming/Outgoing).
+  // File ghi vào `<gitdir>/scm-diff/`; nếu git dir nằm ngoài workspace (linked worktree, repo bao ngoài) thì ghi vào
+  // `<workspace>/.scm-diff/` kèm `.gitignore` chứa `*`, để git và Changes không thấy nó.
+  async function diffTabPath(repo, name) {
     const P = host.path
     const gitDir = await gitIn(repo, ['rev-parse', '--absolute-git-dir'])
-    if (gitDir.code !== 0) throw fail('action_failed', 'Not a Git repository.')
-    const target = P.join(gitDir.stdout.trim(), 'scm-diff', `${staged ? 'index' : 'worktree'}-${file.replace(/[/\\]/g, '__')}.scmdiff`)
-    const rel = P.relative(root, target)
-    if (!rel || rel.startsWith('..') || P.isAbsolute(rel)) throw fail('unavailable', "This repository's .git folder is outside the workspace (a linked worktree), so Orca can't open the diff in a tab.")
-    const args = untracked
-      ? ['diff', '--no-color', '--no-index', '-U1000000', '--', '/dev/null', file]
-      : ['diff', '--no-color', '--no-ext-diff', '-U1000000', ...(staged ? ['--cached'] : []), '--', file]
-    const { code, stdout, stderr, truncated } = await gitIn(repo, args, { maxOutput: 4 * 1024 * 1024 })
-    if (code > 1) throw fail('action_failed', stderr.trim() || `git diff exited with ${code}`)
-    if (truncated) throw fail('too_large', 'This diff is too large to show in a tab.')
+    let dir = gitDir.code === 0 ? P.join(gitDir.stdout.trim(), 'scm-diff') : null
+    const rel = dir && P.relative(root, dir)
+    if (!dir || !rel || rel.startsWith('..') || P.isAbsolute(rel)) {
+      dir = P.join(root, '.scm-diff')
+      await host.writeFile(P.join(dir, '.gitignore'), '*\n')
+    }
+    return P.join(dir, name)
+  }
+  async function resolveRev(repo, x) {
+    if (x === 'HEAD') return 'HEAD'
+    if (typeof x === 'string' && /^[0-9a-f]{4,64}$/i.test(x)) return checkCommit(repo, x)
+    const name = String(x).replace(/^refs\/(heads|remotes|tags)\//, '')
+    return `refs/${await checkRef(repo, name, ['heads', 'remotes', 'tags'])}/${name}`
+  }
+  const short = (rev) => (/^[0-9a-f]{40,64}$/.test(rev) ? rev.slice(0, 7) : rev.replace(/^refs\/(heads|remotes|tags)\//, ''))
+  orca.panels.handle('scm.openDiffTab', async ({ repo, path: file, orig, staged = false, untracked = false, hash, from, to } = {}) => {
+    checkRepo(repo)
+    checkPaths(repo, [file])
+    if (orig != null) checkPaths(repo, [orig])
+    if (!workspaceId) throw fail('unavailable', 'Orca cannot tell which workspace this folder is.')
+    const P = host.path
     const name = P.basename(file)
-    const doc = untracked
-      ? { title: `${name} (Untracked)`, left: '', right: `${name} (Untracked)`, diff: stdout }
-      : staged
-        ? { title: `${name} (Index)`, left: `${name} (HEAD)`, right: `${name} (Index)`, diff: stdout }
-        : { title: `${name} (Working Tree)`, left: `${name} (Index)`, right: `${name} (Working Tree)`, diff: stdout }
-    await host.writeFile(target, JSON.stringify(doc))
-    return orca.host.call('editor.open', { workspaceId, path: rel.split(P.sep).join('/') })
+    const paths = orig != null && orig !== file ? [orig, file] : [file]
+    const big = ['--no-color', '--no-ext-diff', '-M', '-U1000000']
+    let args, doc, kind
+    if (hash != null) {
+      const full = await checkCommit(repo, hash)
+      const parent = (await gitIn(repo, ['rev-parse', '-q', '--verify', `${full}^`])).stdout.trim()
+      args = ['diff-tree', '--no-commit-id', '--root', '-r', '-p', '-m', '--first-parent', ...big, full, '--', ...paths]
+      doc = { title: `${name} (${full.slice(0, 7)})`, left: parent ? `${name} (${parent.slice(0, 7)})` : '', right: `${name} (${full.slice(0, 7)})` }
+      kind = `commit-${full.slice(0, 12)}`
+    } else if (from != null && to != null) {
+      const [a, b] = [await resolveRev(repo, from), await resolveRev(repo, to)]
+      args = ['diff', ...big, `${a}...${b}`, '--', ...paths]
+      doc = { title: `${name} (${short(a)} ↔ ${short(b)})`, left: `${name} (${short(a)})`, right: `${name} (${short(b)})` }
+      kind = `range-${short(a).replace(/[^A-Za-z0-9._-]/g, '_')}-${short(b).replace(/[^A-Za-z0-9._-]/g, '_')}`
+    } else if (untracked) {
+      args = ['diff', '--no-color', '--no-index', '-U1000000', '--', '/dev/null', file]
+      doc = { title: `${name} (Untracked)`, left: '', right: `${name} (Untracked)` }
+      kind = 'untracked'
+    } else if (staged) {
+      args = ['diff', '--cached', ...big, '--', ...paths]
+      doc = { title: `${name} (Index)`, left: `${name} (HEAD)`, right: `${name} (Index)` }
+      kind = 'index'
+    } else {
+      args = ['diff', ...big, '--', file]
+      doc = { title: `${name} (Working Tree)`, left: `${name} (Index)`, right: `${name} (Working Tree)` }
+      kind = 'worktree'
+    }
+    const target = await diffTabPath(repo, `${kind}-${file.replace(/[/\\]/g, '__')}.scmdiff`)
+    // Ảnh: git chỉ báo "Binary files differ", nên gửi bytes hai phiên bản để editor hiện ảnh trước/sau.
+    const mime = imageMime(file)
+    if (mime) {
+      const old = orig ?? file
+      const show = async (spec) => {
+        const r = await gitIn(repo, ['show', spec], { binary: true, maxOutput: MAX_IMAGE })
+        return r.code === 0 && !r.truncated ? r.stdout : null
+      }
+      const disk = () => host.readFileBuffer(P.join(repo, file), MAX_IMAGE)
+      let left = null
+      let right = null
+      if (hash != null) {
+        const full = await checkCommit(repo, hash)
+        const parent = (await gitIn(repo, ['rev-parse', '-q', '--verify', `${full}^`])).stdout.trim()
+        ;[left, right] = await Promise.all([parent ? show(`${parent}:${old}`) : null, show(`${full}:${file}`)])
+      } else if (from != null && to != null) {
+        const b = await resolveRev(repo, to)
+        const mb = (await gitIn(repo, ['merge-base', await resolveRev(repo, from), b])).stdout.trim()
+        ;[left, right] = await Promise.all([mb ? show(`${mb}:${old}`) : null, show(`${b}:${file}`)])
+      } else if (untracked) right = await disk()
+      else if (staged) [left, right] = await Promise.all([show(`HEAD:${old}`), show(`:${file}`)])
+      else [left, right] = await Promise.all([show(`:${file}`), disk()])
+      const enc = (buf) => (buf ? { data: buf.toString('base64'), size: buf.length } : null)
+      await host.writeFile(target, JSON.stringify({ ...doc, path: file, image: { mime, left: enc(left), right: enc(right) } }))
+      return orca.host.call('editor.open', { workspaceId, path: P.relative(root, target).split(P.sep).join('/') })
+    }
+    const { code, stdout, stderr, truncated } = await gitIn(repo, args, { maxOutput: 4 * 1024 * 1024 })
+    if (code > 1) throw fail('action_failed', stderr.trim() || `git ${args[0]} exited with ${code}`)
+    if (truncated) throw fail('too_large', 'This diff is too large to show in a tab.')
+    await host.writeFile(target, JSON.stringify({ ...doc, path: file, diff: stdout }))
+    return orca.host.call('editor.open', { workspaceId, path: P.relative(root, target).split(P.sep).join('/') })
   })
 
   // The branch's last commits, or with `path` that file's history (following renames).
@@ -860,12 +1063,7 @@ export default function activate(orca, { resolveAlias = hostResolver(), makeSshH
   // `path`: chỉ diff của file đó; `namesOnly`: chỉ danh sách file.
   orca.panels.handle('scm.compare', async ({ repo, from, to, path: file, namesOnly = false } = {}) => {
     checkRepo(repo)
-    const resolve = async (x) => {
-      if (typeof x === 'string' && /^[0-9a-f]{4,64}$/i.test(x)) return checkCommit(repo, x)
-      const kind = await checkRef(repo, String(x).replace(/^refs\/(heads|remotes|tags)\//, ''), ['heads', 'remotes', 'tags'])
-      return `refs/${kind}/${String(x).replace(/^refs\/(heads|remotes|tags)\//, '')}`
-    }
-    const [a, b] = [await resolve(from), await resolve(to)]
+    const [a, b] = [await resolveRev(repo, from), await resolveRev(repo, to)]
     if (file != null) checkPaths(repo, [file])
     const only = file != null ? [file] : []
     const [files, diff] = await Promise.all([

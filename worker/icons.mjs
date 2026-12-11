@@ -21,8 +21,11 @@ async function activeThemeId(dataDir) {
   const profile = String(index.activeProfileId || 'local-default')
   if (!/^[A-Za-z0-9._-]+$/.test(profile)) return null
   const db = path.join(dataDir, 'profiles', profile, 'profile-state.db')
-  const r = await execProcess('sqlite3', ['-readonly', `file:${db}?mode=ro`,
-    "select json_extract(payload, '$.pluginIconTheme') from profile_state_documents where domain = 'settings'"], { timeoutMs: 5_000 })
+  // Thử `-readonly` trước (đúng khi Orca đang mở DB ở chế độ WAL); lỗi (WAL chưa có -shm, kết nối chỉ đọc không tạo
+  // được) thì đọc kiểu `immutable=1`. Đọc trúng lúc Orca đang ghi mà ra dữ liệu hỏng thì chỉ mất icon tạm thời.
+  const sql = "select json_extract(payload, '$.pluginIconTheme') from profile_state_documents where domain = 'settings'"
+  let r = await execProcess('sqlite3', ['-readonly', db, sql], { timeoutMs: 5_000 })
+  if (r.code !== 0) r = await execProcess('sqlite3', [`file:${encodeURI(db)}?immutable=1`, sql], { timeoutMs: 5_000 })
   const id = r.code === 0 ? r.stdout.trim() : ''
   return id || null
 }
