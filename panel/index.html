@@ -1125,8 +1125,11 @@
           colorMap.set(p.current.id, G.historyItemRefColor)
           if (p.remote) colorMap.set(p.remote.id, G.historyItemRemoteRefColor)
           if (p.base) colorMap.set(p.base.id, G.historyItemBaseRefColor)
+          if (p.baseTwin) colorMap.set(p.baseTwin.id, G.historyItemBaseRefColor)
         }
         for (const id of p.filterRefs) if (!colorMap.has(id)) colorMap.set(id, undefined)
+        // Auto: nhánh khác nằm trên commit đang hiện vẫn có badge (màu lane, gom theo số lượng) như All; tag thì ẩn.
+        if (graph.filter === 'auto') for (const r of graph.allRefs) if (r.category !== 'tags' && !colorMap.has(r.id)) colorMap.set(r.id, undefined)
         const inFilter = (ref) => !!ref && p.filterRefs.includes(ref.id)
         return G.toISCMHistoryItemViewModelArray(graph.items, colorMap, p.current || undefined, p.remote || undefined, p.base || undefined,
           inFilter(p.remote), inFilter(p.current), p.mergeBase || undefined)
@@ -1142,21 +1145,22 @@
         if (name) b.append(el('span', { className: 'ln', textContent: name }))
         return b
       }
-      // _renderBadges (VP:587-662): ref đầu có màu được badge riêng có tên; còn lại gom theo màu + icon; ref không màu ẩn.
+      // _renderBadges (VP:587-662), khác VS Code: ref đầu có màu và mọi ref current/upstream/base đều có badge riêng kèm tên
+      // (main không bị gộp thành icon trơn); còn lại gom theo màu + icon; ref không màu ẩn.
+      const NAMED_COLORS = new Set([G.historyItemRefColor, G.historyItemRemoteRefColor, G.historyItemBaseRefColor])
       function badges(item) {
         const refs = item.references || []
-        const out = []
-        if (!refs.some((r) => r.color)) return out
-        let rest = refs
-        if (refs[0].color) { out.push(badge(refs[0].color, refs[0].icon, refs[0].name)); rest = refs.slice(1) }
+        const named = refs.filter((r, i) => r.color && (i === 0 || NAMED_COLORS.has(r.color)))
         const groups = new Map()
-        for (const r of rest) {
-          if (!r.color) continue
+        for (const r of refs) {
+          if (!r.color || named.includes(r)) continue
           const k = `${r.color}|${r.icon}`
           groups.set(k, [...(groups.get(k) || []), r])
         }
-        for (const list of groups.values()) out.push(badge(list[0].color, list[0].icon, null, list.length > 1 ? list.length : 0, list.map((r) => r.name).join(', ')))
-        return out
+        return [
+          ...named.map((r) => badge(r.color, r.icon, r.name)),
+          ...[...groups.values()].map((list) => badge(list[0].color, list[0].icon, null, list.length > 1 ? list.length : 0, list.map((r) => r.name).join(', ')))
+        ]
       }
 
       const relTime = (ms) => {
@@ -1403,7 +1407,7 @@
         const desc = (r) => (r.category === 'remote branches' ? `Remote branch at ${r.revision.slice(0, 8)}` : r.category === 'tags' ? `Tag at ${r.revision.slice(0, 8)}` : r.revision.slice(0, 8))
         const items = [
           { label: 'All', description: 'All history item references', value: 'all', picked: graph.filter === 'all', exclusive: true },
-          { label: 'Auto', description: [graph.page?.current, graph.page?.remote, graph.page?.base].filter(Boolean).map((r) => r.name).join(', '), value: 'auto', picked: graph.filter === 'auto', exclusive: true }
+          { label: 'Auto', description: [graph.page?.current, graph.page?.remote, graph.page?.base, graph.page?.baseTwin].filter(Boolean).map((r) => r.name).join(', '), value: 'auto', picked: graph.filter === 'auto', exclusive: true }
         ]
         for (const cat of ['branches', 'remote branches', 'tags']) {
           const list = graph.allRefs.filter((r) => r.category === cat)

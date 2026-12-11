@@ -93,4 +93,12 @@ test('scm.graph pages commits and resolves current, upstream and merge base', as
 
   await handlers['scm.run']({ repo, action: 'createTag', name: 'old', hash: c3.id })
   assert.equal((await git(repo, ['rev-parse', 'old'])).stdout.trim(), c3.id)
+
+  // Auto = nhánh hiện tại + remote của nó + main + remote của main.
+  await git(repo, ['switch', '-q', '-c', 'feat', 'main'])
+  await commit(repo, 'feat1')
+  await git(repo, ['push', '-q', '-u', 'origin', 'feat'])
+  const auto = await handlers['scm.graph']({ repo })
+  assert.deepEqual(auto.filterRefs, ['refs/heads/feat', 'refs/remotes/origin/feat', 'refs/heads/main', 'refs/remotes/origin/main'])
+  assert.equal(auto.baseTwin.id, 'refs/remotes/origin/main')
 })

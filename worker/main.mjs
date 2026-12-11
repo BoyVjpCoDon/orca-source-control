@@ -1079,32 +1079,30 @@ export default function activate(orca, { resolveAlias = hostResolver(), makeSshH
       }
     }
     const remote = current?.category === 'branches' && upstream.code === 0 ? byId.get(upstream.stdout.trim()) ?? null : null
-    const base = current?.category === 'branches' ? await branchBase(repo, current.name, all, remote) : null
-    return { all, current, remote, base }
+    // Base của Graph dùng chung với pane Committed (kể cả main/master local khi repo không có remote); bỏ nếu trùng upstream.
+    const baseRef = current?.category === 'branches' ? await committedBase(repo, current.name) : null
+    const base = baseRef && baseRef !== remote?.id ? byId.get(baseRef) ?? null : null
+    const baseTwin = base ? await refTwin(repo, base, byId) : null
+    return { all, current, remote, base, baseTwin: baseTwin && baseTwin.id !== remote?.id ? baseTwin : null }
   }
-  // REPO.getBranchBase: config `branch.<b>.vscode-merge-base` → reflog "Created from" → nhánh mặc định của remote mặc định.
-  // Chỉ nhận remote branch; bỏ nếu trùng upstream.
-  async function branchBase(repo, branch, all, remote) {
-    const remoteRef = (name) => all.find((r) => r.category === 'remote branches' && (r.id === name || r.name === name || r.id === `refs/remotes/${name}`))
-    const pick = (ref) => (ref && ref.id !== remote?.id ? ref : null)
-    const cfg = await gitCached(repo, ['config', '--get', `branch.${branch}.vscode-merge-base`])
-    if (cfg.code === 0 && remoteRef(cfg.stdout.trim())) return pick(remoteRef(cfg.stdout.trim()))
-    const reflog = await gitCached(repo, ['reflog', 'show', '--format=%gs', `refs/heads/${branch}`])
-    const created = reflog.code === 0 ? /^branch: Created from (\S+)/m.exec(reflog.stdout.trim().split('\n').at(-1) ?? '') : null
-    if (created && remoteRef(created[1])) return pick(remoteRef(created[1]))
+  // Bản "cùng tên ở phía bên kia" của base: local main → upstream (hoặc <remote mặc định>/main); origin/main → main local.
+  async function refTwin(repo, ref, byId) {
+    if (ref.id.startsWith('refs/remotes/')) {
+      const rest = ref.id.slice('refs/remotes/'.length)
+      return byId.get(`refs/heads/${rest.slice(rest.indexOf('/') + 1)}`) ?? null
+    }
+    const up = await gitCached(repo, ['for-each-ref', '--format=%(upstream)', ref.id])
+    if (up.code === 0 && byId.get(up.stdout.trim())) return byId.get(up.stdout.trim())
     const remotes = (await gitCached(repo, ['remote'])).stdout.split('\n').filter(Boolean)
     const def = remotes.includes('origin') ? 'origin' : remotes[0]
-    if (!def) return null
-    const sym = await gitCached(repo, ['symbolic-ref', '-q', `refs/remotes/${def}/HEAD`])
-    return sym.code === 0 ? pick(remoteRef(sym.stdout.trim())) : null
+    return def ? byId.get(`refs/remotes/${def}/${ref.name}`) ?? null : null
   }
-
   // Một trang Graph: đúng lệnh `git log` của VS Code (GIT:1540-1610), 50 commit/trang, ref đi qua stdin.
   // `filter`: 'auto' | 'all' | [refId]. Panel tự tính layout trên mọi commit đã tải.
   orca.panels.handle('scm.graph', (params) => graphPage(params))
   async function graphPage({ repo, filter = 'auto', skip = 0, limit = 50 } = {}) {
     checkRepo(repo)
-    const { all, current, remote, base } = await graphRefs(repo)
+    const { all, current, remote, base, baseTwin } = await graphRefs(repo)
     // Danh sách ref được chọn: ref nào không còn thì bỏ; không còn ref nào thì về 'auto' (VP:1627-1668).
     let refs = []
     let mode = filter === 'all' ? 'all' : 'auto'
@@ -1113,7 +1111,7 @@ export default function activate(orca, { resolveAlias = hostResolver(), makeSshH
       if (refs.length) mode = 'list'
     }
     if (mode === 'all') refs = all
-    if (mode === 'auto') refs = [current, remote, base].filter(Boolean)
+    if (mode === 'auto') refs = [current, remote, base, baseTwin].filter(Boolean)
     const n = Math.max(1, Math.min(1000, Number(limit) || 50))
     const from = Math.max(0, Number(skip) || 0)
     const revisions = [...new Set(refs.map((r) => r.revision))]
@@ -1128,7 +1126,7 @@ export default function activate(orca, { resolveAlias = hostResolver(), makeSshH
     ])
     const items = r?.code === 0 ? parseGraphLog(r.stdout) : []
     const mergeBase = mb?.code === 0 ? mb.stdout.trim() : null
-    const res = { items, current, remote, base, filter: mode === 'list' ? refs.map((r) => r.id) : mode, filterRefs: refs.map((r) => r.id), mergeBase, allRefs: from ? undefined : all }
+    const res = { items, current, remote, base, baseTwin, filter: mode === 'list' ? refs.map((r) => r.id) : mode, filterRefs: refs.map((r) => r.id), mergeBase, allRefs: from ? undefined : all }
     if (!from) remember(lastGraph, repo, res)
     return res
   }
