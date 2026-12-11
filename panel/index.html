@@ -156,7 +156,6 @@
       li.file .cnt { display: flex; gap: 4px; flex-shrink: 0; font-size: 12px; font-variant-numeric: tabular-nums; margin-left: 4px; }
       li.file .cnt .ins { color: var(--git-added); }
       li.file .cnt .rem { color: var(--git-deleted); }
-      .gsep { margin-top: 10px; padding-top: 6px; border-top: 1px solid var(--line); }
       .group .gdesc { color: var(--muted); font-size: 12px; margin-left: 6px; }
       .st.M, .st.T { color: var(--git-modified); } .st.A { color: var(--git-added); } .st.U { color: var(--git-untracked); } .st.D { color: var(--git-deleted); } .st.R, .st.C { color: var(--git-renamed); } .st\! { color: var(--git-conflict); }
       li.file.del .fname { text-decoration: line-through; }
@@ -347,7 +346,7 @@
     </style>
   </head>
   <body>
-    <section class="pane" id="paneChanges">
+    <section class="pane" id="paneChanges" data-key="changes">
       <div class="pane-header" tabindex="0"><span class="chev"></span><span class="ptitle">Changes</span><span class="pdesc" id="where">Looking for the focused workspace…</span><span class="pacts" id="topTools"></span></div>
       <div class="pane-body">
         <div class="filter" id="filterRow" hidden><input id="filter" type="search" placeholder="Filter repositories" aria-label="Filter repositories" /></div>
@@ -355,8 +354,13 @@
         <div id="repos"></div>
       </div>
     </section>
-    <div class="sash" id="sash" role="separator" aria-orientation="horizontal" aria-label="Resize Changes and Graph"></div>
-    <section class="pane" id="paneGraph">
+    <div class="sash" role="separator" aria-orientation="horizontal" aria-label="Resize panes"></div>
+    <section class="pane" id="paneCommitted" data-key="committed" hidden>
+      <div class="pane-header" tabindex="0"><span class="chev"></span><span class="ptitle">Committed</span><span class="pdesc" id="committedDesc"></span></div>
+      <div class="pane-body" id="committed"></div>
+    </section>
+    <div class="sash" role="separator" aria-orientation="horizontal" aria-label="Resize panes"></div>
+    <section class="pane" id="paneGraph" data-key="graph">
       <div class="pane-header" tabindex="0"><span class="chev"></span><span class="ptitle">Graph</span><span class="pdesc" id="graphDesc"></span><span class="pacts" id="graphTools"></span></div>
       <div class="pane-body" id="graph"></div>
     </section>
@@ -1063,7 +1067,7 @@
         }
         if (graph.repo !== repo.path) Object.assign(graph, { repo: repo.path, filter: savedFilter(repo.path), key: '', page: null, items: [] })
         const key = repoKey(repo)
-        if (key !== graph.key && !layout.graphCollapsed) { graph.key = key; loadGraph(true) } else renderGraph()
+        if (key !== graph.key && !layout.collapsed.graph) { graph.key = key; loadGraph(true) } else renderGraph()
       }
 
       async function loadGraph(reset) {
@@ -1456,7 +1460,6 @@
         const box = $('graph')
         const repo = graphRepo()
         $('paneGraph').hidden = !repo
-        $('sash').hidden = !repo
         applyLayout()
         if (!repo) { box.replaceChildren(); $('graphTools').replaceChildren(); return }
         $('graphTools').replaceChildren(...graphTools(repo))
@@ -1550,42 +1553,57 @@
 
       // ---------- pane layout ----------
 
-      const layout = Object.assign({ changesCollapsed: false, graphCollapsed: false, ratio: 0.5 }, storeGet('scm.layout', {}))
-      function applyLayout() {
-        const pc = $('paneChanges')
-        const pg = $('paneGraph')
-        pc.classList.toggle('collapsed', layout.changesCollapsed)
-        pg.classList.toggle('collapsed', layout.graphCollapsed)
-        $('sash').classList.toggle('off', layout.changesCollapsed || layout.graphCollapsed)
-        pc.style.flex = layout.graphCollapsed || pg.hidden ? '1 1 0' : layout.changesCollapsed ? '' : `0 0 ${Math.round(layout.ratio * 1000) / 10}%`
-        pg.style.flex = '1 1 0'
-        storeSet('scm.layout', layout)
+      // Ba pane Changes / Committed / Graph: pane đang mở chia chiều cao theo `weights`, sash đổi weight của hai pane hai bên.
+      const layout = Object.assign({ collapsed: {}, weights: { changes: 2, committed: 1, graph: 2 } }, storeGet('scm.panes', {}))
+      const isOpen = (p) => p && !p.hidden && !layout.collapsed[p.dataset.key]
+      // Sash thuộc về pane ngay trên nó (phải đang mở) và kéo cùng pane đang mở gần nhất phía dưới.
+      function sashNeighbors(sash) {
+        const above = sash.previousElementSibling
+        if (!isOpen(above)) return []
+        let below = sash.nextElementSibling
+        while (below && !(below.classList.contains('pane') && isOpen(below))) below = below.nextElementSibling
+        return below ? [above, below] : []
       }
-      for (const [pane, key] of [['paneChanges', 'changesCollapsed'], ['paneGraph', 'graphCollapsed']]) {
-        const header = $(pane).querySelector('.pane-header')
+      function applyLayout() {
+        for (const p of document.querySelectorAll('.pane')) {
+          p.classList.toggle('collapsed', !!layout.collapsed[p.dataset.key])
+          p.style.flex = isOpen(p) ? `${layout.weights[p.dataset.key]} 1 0` : ''
+        }
+        for (const sash of document.querySelectorAll('.sash')) sash.classList.toggle('off', !sashNeighbors(sash).length)
+        storeSet('scm.panes', layout)
+      }
+      for (const pane of document.querySelectorAll('.pane')) {
+        const key = pane.dataset.key
+        const header = pane.querySelector('.pane-header')
         header.querySelector('.chev').append(icon('chevron'))
         const toggle = () => {
-          layout[key] = !layout[key]
+          layout.collapsed[key] = !layout.collapsed[key]
           applyLayout()
-          if (key === 'graphCollapsed' && !layout.graphCollapsed) syncGraph()
+          if (key === 'graph' && !layout.collapsed.graph) syncGraph()
         }
         header.addEventListener('click', (e) => { if (!e.target.closest('button')) toggle() })
         header.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === header) { e.preventDefault(); toggle() } })
       }
-      $('sash').addEventListener('pointerdown', (e) => {
-        const sash = $('sash')
-        sash.setPointerCapture(e.pointerId)
-        sash.classList.add('drag')
-        const top = $('paneChanges').getBoundingClientRect().top
-        const total = document.body.clientHeight - top
-        const move = (ev) => {
-          layout.ratio = Math.max(0.1, Math.min(0.9, (ev.clientY - top) / total))
-          applyLayout()
-        }
-        const up = () => { sash.classList.remove('drag'); sash.removeEventListener('pointermove', move); sash.removeEventListener('pointerup', up) }
-        sash.addEventListener('pointermove', move)
-        sash.addEventListener('pointerup', up)
-      })
+      for (const sash of document.querySelectorAll('.sash')) {
+        sash.addEventListener('pointerdown', (e) => {
+          const [a, b] = sashNeighbors(sash)
+          if (!a) return
+          sash.setPointerCapture(e.pointerId)
+          sash.classList.add('drag')
+          const ha = a.getBoundingClientRect().height
+          const total = ha + b.getBoundingClientRect().height
+          const w = layout.weights[a.dataset.key] + layout.weights[b.dataset.key]
+          const move = (ev) => {
+            const h = Math.max(44, Math.min(total - 44, ha + ev.clientY - e.clientY))
+            layout.weights[a.dataset.key] = (w * h) / total
+            layout.weights[b.dataset.key] = w - layout.weights[a.dataset.key]
+            applyLayout()
+          }
+          const up = () => { sash.classList.remove('drag'); sash.removeEventListener('pointermove', move); sash.removeEventListener('pointerup', up) }
+          sash.addEventListener('pointermove', move)
+          sash.addEventListener('pointerup', up)
+        })
+      }
       applyLayout()
 
       // ---------- rendering ----------
@@ -1968,11 +1986,11 @@
           )
         }
         const groupKey = `${repo.path}|${kind}`
-        const groupOpen = !closedGroups.has(groupKey)
-        const head = el('div', { className: `group${groupOpen ? '' : ' closed'}`, tabIndex: 0 }, icon('chevron', 'chev'), el('span', { className: 'grow' }, title, desc ? el('span', { className: 'gdesc', textContent: desc }) : null), acts, el('span', { className: 'badge', textContent: String(files.length) }))
+        const groupOpen = title == null || !closedGroups.has(groupKey)
+        const head = title == null ? null : el('div', { className: `group${groupOpen ? '' : ' closed'}`, tabIndex: 0 }, icon('chevron', 'chev'), el('span', { className: 'grow' }, title, desc ? el('span', { className: 'gdesc', textContent: desc }) : null), acts, el('span', { className: 'badge', textContent: String(files.length) }))
         const toggleGroup = () => { groupOpen ? closedGroups.add(groupKey) : closedGroups.delete(groupKey); render() }
-        head.addEventListener('click', (e) => { if (!e.target.closest('button')) toggleGroup() })
-        head.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target === head) toggleGroup() })
+        head?.addEventListener('click', (e) => { if (!e.target.closest('button')) toggleGroup() })
+        head?.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target === head) toggleGroup() })
         if (!groupOpen) return el('div', {}, head)
         const list = el('ul')
         const group = `${repo.path}|${kind}`
@@ -2285,16 +2303,22 @@
             fileGroup(repo, 'Changes', repo.changes, 'changes', true) || ''
           )
         }
-        const c = repo.committed
-        if (c && c.files.length) {
-          // Tách nhóm Committed (đã commit trên nhánh) khỏi các nhóm thay đổi đang làm.
-          const g = fileGroup(repo, 'Committed', c.files, 'committed', false, `vs ${c.base}`)
-          g.classList.add('gsep')
-          body.append(g)
-        }
         if (history.has(repo.path)) body.append(historyView(repo))
         if (busy) body.querySelectorAll('button, textarea').forEach((b) => { b.disabled = true })
         return body
+      }
+
+      // Pane Committed: file khác giữa nhánh và base. Một repo thì list trần (base ở tiêu đề pane), nhiều repo thì mỗi repo một nhóm.
+      function renderCommitted() {
+        const all = (data && data.repos) || []
+        const repos = all.filter((r) => !r.error && r.committed && r.committed.files.length)
+        const pane = $('paneCommitted')
+        if (pane.hidden !== !repos.length) { pane.hidden = !repos.length; applyLayout() }
+        const single = all.length === 1 ? repos[0] : null
+        $('committedDesc').textContent = single ? `vs ${single.committed.base} · ${single.committed.files.length} file${single.committed.files.length === 1 ? '' : 's'}` : ''
+        $('committed').replaceChildren(...(single
+          ? [fileGroup(single, null, single.committed.files, 'committed')]
+          : repos.map((r) => fileGroup(r, rel(r.path), r.committed.files, 'committed', false, `vs ${r.committed.base}`))))
       }
 
       // Một repo: không có dòng header, action của git lên thanh tiêu đề (SVP:2577-2582).
@@ -2401,6 +2425,7 @@
           const ta = box && box.querySelector('textarea')
           if (ta && !ta.disabled) { ta.focus(); ta.setSelectionRange(caret[0], caret[1]) }
         }
+        renderCommitted()
       }
 
       // Open diffs stay open across changes (so hunks can be staged one after another); a diff with
