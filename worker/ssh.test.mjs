@@ -177,3 +177,38 @@ test('a git status that is too slow falls back to tracked files only and says so
   assert.equal(again.untrackedSkipped, true)
   assert.ok(Date.now() - started < 2500)
 })
+
+test('a workspace on an Orca environment is found through `orca worktree list --environment` and runs over ssh', async () => {
+  const repo = await realpath(await mkdtemp(path.join(tmpdir(), 'scm-env-')))
+  await git(repo, ['init', '-q', '-b', 'main'])
+  await writeFile(path.join(repo, 'a.txt'), 'a\n')
+  const sshCommand = await fakeSsh(await mkdtemp(path.join(tmpdir(), 'scm-bin-')))
+  const cli = []
+  const handlers = {}
+  activate({
+    log() {},
+    panels: { handle: (name, fn) => { handlers[name] = fn }, post() {} },
+    host: {
+      async call(method) {
+        // Context chỉ có id; workspace.list chỉ có workspace của runtime máy này.
+        if (method === 'workspace.readContext') return { workspaceId: 'identity:wt2:local:inst-1', displayName: 'main', branch: 'main' }
+        if (method === 'workspace.list') return { workspaces: [] }
+        if (method === 'settings.get') return { settings: { scanDepth: 0 } }
+      }
+    }
+  }, {
+    resolveAlias: async (hostId) => (hostId === 'runtime:env-1' ? 'envhost' : undefined),
+    makeSshHost: (alias) => sshHost(alias, { sshCommand }),
+    runOrcaFile: async (args) => {
+      cli.push(args.join(' '))
+      if (args[0] === 'host') return { hosts: [{ kind: 'environment', id: 'env-0', name: 'other' }, { kind: 'environment', id: 'env-1', name: 'envhost' }] }
+      if (args.at(-1) === 'envhost') return { worktrees: [{ id: 'r::' + repo, identity: { key: 'wt2:local:inst-1' }, path: repo, displayName: 'main' }] }
+      return { worktrees: [] }
+    }
+  })
+  const status = await handlers['scm.status']()
+  assert.deepEqual(status.workspace, { id: 'identity:wt2:local:inst-1', name: 'main', kind: 'worktree', path: repo, remote: true, host: 'envhost' })
+  assert.deepEqual(status.repos[0].changes.map((f) => f.path), ['a.txt'])
+  await handlers['scm.status']()
+  assert.equal(cli.filter((c) => c.startsWith('worktree')).length, 2) // nhớ theo id: không tra lại lần sau
+})

@@ -61,6 +61,13 @@ test('Committed group, line counts and diff tabs (also in a linked worktree)', a
   assert.deepEqual(st.committed.files.map((f) => [f.path, f.status, f.add, f.del]), [['a.txt', 'M', 2, 1], ['b.txt', 'A', 1, 0]])
   assert.deepEqual(st.changes.map((f) => [f.path, f.add, f.del]), [['a.txt', 1, 0], ['new.txt', 3, 0]])
 
+  // Worker giữ status và trang Graph đầu cho panel vừa mở lại (Orca đóng trang panel khi ẩn).
+  await handlers['scm.graph']({ repo })
+  const cached = await handlers['scm.cached']({})
+  assert.deepEqual(cached.status.repos[0].changes, st.changes)
+  assert.equal(cached.graph.repo, repo)
+  assert.equal(cached.graph.res.items[0].subject, 'feature work')
+
   // Diff tab: Committed (main...HEAD) và một commit cụ thể.
   await handlers['scm.openDiffTab']({ repo, path: 'a.txt', from: 'refs/heads/main', to: 'HEAD' })
   assert.equal(opened.at(-1), '.git/scm-diff/range-main-HEAD-a.txt.scmdiff')

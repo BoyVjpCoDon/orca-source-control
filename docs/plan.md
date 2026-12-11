@@ -18,6 +18,8 @@ Tài liệu đã rút từ VS Code (mọi dòng có file:line): [vscode-scm-chan
 | --- | --- | --- |
 | Plugin (panel + worker) chỉ chạy trong app Orca desktop trên Mac | `orca plugin list` trên `svbantru` (Orca headless) trả `Plugin service is not available on this runtime` | Repo trên `svbantru` phải chạy git qua `ssh svbantru git ...` từ worker trên Mac |
 | Không có host API mở diff editor dạng tab; `commands.run` chỉ bật/tắt sidebar | `orca skills get orca-plugin-authoring --reference references/host-api.md` (Orca 1.4.302) | Diff mặc định hiện inline trong panel (như rekanara); diff tab thử bằng custom editor (bước 6) |
+| Workspace trên Orca environment (vd. `svbantru`) không có trong `workspace.list` của plugin; `workspace.readContext` chỉ trả id, không có host hay path; sự kiện `workspace.changed` gửi cho panel còn không có id | Đọc `workspace.list`/`readContext` thật và code Orca 1.4.304 | Worker tra id trong `orca worktree list --environment <tên>` để lấy path, rồi chạy git qua `ssh <tên environment>`; panel dùng cache của worker cho workspace remote (worker biết id thật) |
+| Mặc định Orca đóng trang panel khi nó bị ẩn (chuyển sidebar, đóng sidebar), hiện lại thì tải từ đầu; `localStorage` của panel vẫn còn | `whenHidden` trong `references/manifest.md` (Orca 1.4.304); thử đếm số lần panel khởi động | `whenHidden: "keep"` (cần Orca ≥ 1.4.291); worker giữ status + trang Graph đầu (`scm.cached`) cho lúc Orca vẫn đóng trang; message commit đang gõ lưu vào `localStorage` |
 | Panel ↔ worker mỗi response tối đa 1 MiB | Lỗi thực tế của Git Graph Diff | Phân trang mọi thứ: graph 50 commit/trang, status có giới hạn + cảnh báo |
 | Không có build step là chuẩn của rekanara | `AGENTS.md` của rekanara | Giữ JS thuần, không bundle |
 

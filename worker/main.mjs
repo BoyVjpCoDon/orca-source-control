@@ -5,7 +5,7 @@
 // The panel only names an action, a repository from the last scan, repository-relative
 // paths and names that are checked against git itself.
 import path from 'node:path'
-import { MAX_REPOS, hostResolver, localHost, runOrcaJson, sshHost } from './runner.mjs'
+import { MAX_REPOS, hostResolver, isSafeAlias, localHost, runOrcaJson, sshHost } from './runner.mjs'
 import { iconThemeReader } from './icons.mjs'
 
 const MAX_DIFF = 200_000
@@ -292,11 +292,46 @@ export default function activate(orca, { resolveAlias = hostResolver(), makeSshH
     const row =
       workspaces.find((w) => ctx.workspaceId && w.id === ctx.workspaceId) ??
       workspaces.find((w) => w.name === ctx.displayName && w.branch === ctx.branch)
-    if (!row) return { name: ctx.displayName, path: null, remote: false }
+    if (!row) return (ctx.workspaceId && (await environmentWorkspace(ctx.workspaceId))) || { name: ctx.displayName, path: null, remote: false }
     const remote = row.hostId != null && row.hostId !== 'local'
     const alias = remote ? await resolveAlias(row.hostId) : null
     return { id: row.id, name: row.name, kind: row.kind, path: row.path, remote, ...(alias ? { host: alias } : {}), ...(remote && !alias ? { unreachable: true } : {}) }
   }
+  // Workspace trên một Orca environment (Orca runtime chạy ở máy khác, vd. svbantru): `workspace.list` chỉ có
+  // workspace của runtime máy này, và context chỉ có id. Tra id đó trong `orca worktree list --environment <tên>`
+  // để lấy path; git chạy qua `ssh <tên environment>` như workspace SSH. Kết quả nhớ theo id.
+  const envWorkspaces = new Map() // workspaceId -> { at, ws }
+  async function environmentWorkspace(id) {
+    const hit = envWorkspaces.get(id)
+    if (hit && (hit.ws || Date.now() - hit.at < 30_000)) return hit.ws
+    const envs = ((await runOrcaFile(['host', 'list']))?.hosts ?? []).filter((h) => h.kind === 'environment' && isSafeAlias(h.name))
+    const found = await Promise.all(envs.map(async (env) => {
+      const rows = (await runOrcaFile(['worktree', 'list', '--environment', env.name], 15_000))?.worktrees ?? []
+      const row = rows.find((w) => w.id === id || (w.identity?.key && `identity:${w.identity.key}` === id))
+      return row ? { env, row } : null
+    }))
+    const match = found.find(Boolean)
+    let ws = null
+    if (match) {
+      const alias = await resolveAlias(`runtime:${match.env.id}`)
+      ws = { id, name: match.row.displayName, kind: 'worktree', path: match.row.path, remote: true, ...(alias ? { host: alias } : { unreachable: true }) }
+    }
+    envWorkspaces.set(id, { at: Date.now(), ws })
+    return ws
+  }
+
+  // realpath + tìm repo của workspace: nhớ 30s (qua SSH là 2 round trip mỗi lần poll). Clone xoá cache.
+  const scans = new Map() // `${alias}|${path}|${depth}` -> { at, p }
+  function scanRepos(h, dir, depth) {
+    const key = `${h.alias ?? ''}|${dir}|${depth}`
+    const hit = scans.get(key)
+    if (hit && Date.now() - hit.at < 30_000) return hit.p
+    const p = (async () => { const real = await h.realpath(dir); return { dir: real, found: await h.findRepos(real, depth) } })()
+    p.catch(() => scans.delete(key))
+    scans.set(key, { at: Date.now(), p })
+    return p
+  }
+
   // Host chạy git cho workspace: LOCAL, host SSH theo alias, hoặc null khi không với tới được.
   function hostOf(workspace) {
     if (!workspace.remote) return LOCAL
@@ -359,6 +394,18 @@ export default function activate(orca, { resolveAlias = hostResolver(), makeSshH
   // Base: config `branch.<b>.vscode-merge-base` → reflog "Created from" → <remote mặc định>/HEAD → main/master local.
   // Ẩn khi đang đứng trên chính nhánh base. Cache theo (HEAD, base) nên mỗi lần poll chỉ tốn một `rev-parse`.
   const baseCache = new Map() // repo -> { branch, at, ref }
+  // Lookup ít đổi (config merge-base, reflog lúc tạo nhánh, HEAD của remote): nhớ promise 60s, dùng chung cho Committed và Graph.
+  // Qua SSH mỗi lệnh là một round trip; `git reflog` của nhánh lâu năm có thể mất vài trăm ms.
+  const slowLookups = new Map()
+  function gitCached(repo, args) {
+    const key = `${host.alias ?? ''}|${repo}|${args.join('\0')}`
+    const hit = slowLookups.get(key)
+    if (hit && Date.now() - hit.at < 60_000) return hit.p
+    if (slowLookups.size > 500) slowLookups.clear()
+    const p = gitIn(repo, args)
+    slowLookups.set(key, { at: Date.now(), p })
+    return p
+  }
   const committedCache = new Map() // repo -> { key, value }
   async function committedBase(repo, branch) {
     const hit = baseCache.get(repo)
@@ -367,17 +414,17 @@ export default function activate(orca, { resolveAlias = hostResolver(), makeSshH
     const refs = new Set(list.stdout.split('\n').filter(Boolean))
     const asRef = (name) => [name, `refs/remotes/${name}`, `refs/heads/${name}`].find((r) => refs.has(r)) ?? null
     let ref = null
-    const cfg = await gitIn(repo, ['config', '--get', `branch.${branch}.vscode-merge-base`])
+    const cfg = await gitCached(repo, ['config', '--get', `branch.${branch}.vscode-merge-base`])
     if (cfg.code === 0) ref = asRef(cfg.stdout.trim())
     if (!ref) {
-      const reflog = await gitIn(repo, ['reflog', 'show', '--format=%gs', `refs/heads/${branch}`])
+      const reflog = await gitCached(repo, ['reflog', 'show', '--format=%gs', `refs/heads/${branch}`])
       const created = reflog.code === 0 ? /^branch: Created from (\S+)/.exec(reflog.stdout.trim().split('\n').at(-1) ?? '') : null
       if (created && created[1] !== 'HEAD') ref = asRef(created[1])
     }
     if (!ref) {
-      const remotes = await remotesOf(repo)
+      const remotes = (await gitCached(repo, ['remote'])).stdout.split('\n').filter(Boolean)
       const def = remotes.includes('origin') ? 'origin' : remotes[0]
-      const sym = def ? await gitIn(repo, ['symbolic-ref', '-q', `refs/remotes/${def}/HEAD`]) : null
+      const sym = def ? await gitCached(repo, ['symbolic-ref', '-q', `refs/remotes/${def}/HEAD`]) : null
       if (sym?.code === 0) ref = asRef(sym.stdout.trim())
     }
     if (!ref) ref = ['refs/heads/main', 'refs/heads/master'].find((r) => refs.has(r)) ?? null
@@ -413,21 +460,24 @@ export default function activate(orca, { resolveAlias = hostResolver(), makeSshH
   }
 
   async function repoStatus(repo) {
-    const { code, stdout, stderr, timedOut, untrackedSkipped } = await gitStatus(host, repo)
-    if (timedOut) return { path: repo, error: `git status took longer than ${STATUS_TIMEOUT / 1000}s, even without untracked files.` }
-    if (code !== 0) return { path: repo, error: stderr.trim() || `git status exited with ${code}` }
-    const st = parseStatus(stdout)
-    const [refs, stash, remotes, state] = await Promise.all([
+    // Qua SSH mỗi lệnh là một round trip: lệnh không cần kết quả status thì chạy cùng lúc với status.
+    const independent = Promise.all([
       gitIn(repo, ['for-each-ref', `--format=%(HEAD)${SEP}%(refname)${SEP}%(upstream:short)${SEP}%(upstream:track)`, 'refs/heads', 'refs/remotes']),
       gitIn(repo, ['stash', 'list', `--format=%gd${SEP}%s`]),
       gitIn(repo, ['remote']),
       repoState(repo)
     ])
+    independent.catch(() => {}) // status lỗi thì return sớm, không để rejection treo
+    const { code, stdout, stderr, timedOut, untrackedSkipped } = await gitStatus(host, repo)
+    if (timedOut) return { path: repo, error: `git status took longer than ${STATUS_TIMEOUT / 1000}s, even without untracked files.` }
+    if (code !== 0) return { path: repo, error: stderr.trim() || `git status exited with ${code}` }
+    const st = parseStatus(stdout)
+    const [[refs, stash, remotes, state], counted, committed] = await Promise.all([independent, withLineCounts(repo, st), committedChanges(repo, st)])
     return {
       path: repo,
-      ...(await withLineCounts(repo, st)),
+      ...counted,
       untrackedSkipped,
-      committed: await committedChanges(repo, st),
+      committed,
       state,
       branches: refs.code === 0 ? parseRefs(refs.stdout) : { local: [], remote: [] },
       stashes: stash.code === 0 ? parseStashes(stash.stdout) : [],
@@ -447,8 +497,7 @@ export default function activate(orca, { resolveAlias = hostResolver(), makeSshH
     }
     const { scanDepth = 3, autoFetchMinutes = 0 } = await readSettings()
     const depth = Math.max(0, Math.min(8, Number(scanDepth) || 0))
-    const dir = await h.realpath(workspace.path)
-    const found = await h.findRepos(dir, depth)
+    const { dir, found } = await scanRepos(h, workspace.path, depth)
     // Đổi host, root và danh sách repo cùng lúc để request đang bay không chạy nhầm host.
     host = h
     root = dir
@@ -459,7 +508,31 @@ export default function activate(orca, { resolveAlias = hostResolver(), makeSshH
     autoFetch(repos, Number(autoFetchMinutes) || 0)
     lastPanelPoll = Date.now()
     updateStatusBar(workspace, found, repos)
-    return { workspace, root, repos, truncated: found.length >= MAX_REPOS, statusLimit: STATUS_LIMIT, trash: await canTrash(h), iconTheme: (await iconTheme.current())?.id ?? null }
+    const res = { workspace, root, repos, truncated: found.length >= MAX_REPOS, statusLimit: STATUS_LIMIT, trash: await canTrash(h), iconTheme: (await iconTheme.current())?.id ?? null }
+    if (!skipped.size && workspace.id) remember(lastStatus, workspace.id, res)
+    // Tải sẵn trang Graph đầu của repo panel sẽ hiện (repo đầu) khi HEAD đổi, chạy nền: chuyển đi rồi quay lại
+    // thì `scm.cached` đã có graph, kể cả khi panel chưa kịp tải.
+    const first = repos.find((r) => !r.error && !r.stale && r.oid)
+    const shown = first && lastGraph.get(first.path)
+    if (first && !(shown?.current?.revision || '').startsWith(first.oid)) graphPage({ repo: first.path, filter: shown?.filter ?? 'auto' }).catch(() => {})
+    return res
+  })
+
+  // Status và trang Graph đầu lần trước, giữ trong worker (chạy suốt lúc plugin bật): Orca đóng trang panel khi
+  // nó bị ẩn, panel mở lại hỏi `scm.cached` để hiện ngay rồi mới refresh.
+  const lastStatus = new Map() // workspace id -> response của scm.status
+  const lastGraph = new Map() // repo -> response trang đầu của scm.graph
+  function remember(map, key, value) {
+    map.delete(key)
+    map.set(key, value)
+    if (map.size > 20) map.delete(map.keys().next().value)
+  }
+  orca.panels.handle('scm.cached', async () => {
+    const workspace = await focusedWorkspace().catch(() => null)
+    const status = workspace?.id ? lastStatus.get(workspace.id) : null
+    if (!status) return null
+    const repo = status.repos.find((r) => !r.error)?.path
+    return { status, graph: repo && lastGraph.has(repo) ? { repo, res: lastGraph.get(repo) } : null }
   })
 
   // ---------- status bar ----------
@@ -509,8 +582,7 @@ export default function activate(orca, { resolveAlias = hostResolver(), makeSshH
     const h = workspace?.path ? hostOf(workspace) : null
     if (!h) return updateStatusBar(workspace, [], [])
     const { scanDepth = 3 } = await readSettings()
-    const dir = await h.realpath(workspace.path)
-    const found = await h.findRepos(dir, Math.max(0, Math.min(8, Number(scanDepth) || 0)))
+    const { found } = await scanRepos(h, workspace.path, Math.max(0, Math.min(8, Number(scanDepth) || 0)))
     const repos = await Promise.all(found.map(async (r) => {
       const { code, stdout } = await gitStatus(h, r)
       return code === 0 ? { path: r, ...parseStatus(stdout) } : { path: r, error: true }
@@ -1015,21 +1087,22 @@ export default function activate(orca, { resolveAlias = hostResolver(), makeSshH
   async function branchBase(repo, branch, all, remote) {
     const remoteRef = (name) => all.find((r) => r.category === 'remote branches' && (r.id === name || r.name === name || r.id === `refs/remotes/${name}`))
     const pick = (ref) => (ref && ref.id !== remote?.id ? ref : null)
-    const cfg = await gitIn(repo, ['config', '--get', `branch.${branch}.vscode-merge-base`])
+    const cfg = await gitCached(repo, ['config', '--get', `branch.${branch}.vscode-merge-base`])
     if (cfg.code === 0 && remoteRef(cfg.stdout.trim())) return pick(remoteRef(cfg.stdout.trim()))
-    const reflog = await gitIn(repo, ['reflog', 'show', '--format=%gs', `refs/heads/${branch}`])
+    const reflog = await gitCached(repo, ['reflog', 'show', '--format=%gs', `refs/heads/${branch}`])
     const created = reflog.code === 0 ? /^branch: Created from (\S+)/m.exec(reflog.stdout.trim().split('\n').at(-1) ?? '') : null
     if (created && remoteRef(created[1])) return pick(remoteRef(created[1]))
-    const remotes = await remotesOf(repo)
+    const remotes = (await gitCached(repo, ['remote'])).stdout.split('\n').filter(Boolean)
     const def = remotes.includes('origin') ? 'origin' : remotes[0]
     if (!def) return null
-    const sym = await gitIn(repo, ['symbolic-ref', '-q', `refs/remotes/${def}/HEAD`])
+    const sym = await gitCached(repo, ['symbolic-ref', '-q', `refs/remotes/${def}/HEAD`])
     return sym.code === 0 ? pick(remoteRef(sym.stdout.trim())) : null
   }
 
   // Một trang Graph: đúng lệnh `git log` của VS Code (GIT:1540-1610), 50 commit/trang, ref đi qua stdin.
   // `filter`: 'auto' | 'all' | [refId]. Panel tự tính layout trên mọi commit đã tải.
-  orca.panels.handle('scm.graph', async ({ repo, filter = 'auto', skip = 0, limit = 50 } = {}) => {
+  orca.panels.handle('scm.graph', (params) => graphPage(params))
+  async function graphPage({ repo, filter = 'auto', skip = 0, limit = 50 } = {}) {
     checkRepo(repo)
     const { all, current, remote, base } = await graphRefs(repo)
     // Danh sách ref được chọn: ref nào không còn thì bỏ; không còn ref nào thì về 'auto' (VP:1627-1668).
@@ -1044,20 +1117,21 @@ export default function activate(orca, { resolveAlias = hostResolver(), makeSshH
     const n = Math.max(1, Math.min(1000, Number(limit) || 50))
     const from = Math.max(0, Number(skip) || 0)
     const revisions = [...new Set(refs.map((r) => r.revision))]
-    let items = []
-    if (current && revisions.length) {
-      const r = await gitIn(repo, ['-c', 'i18n.logOutputEncoding=UTF-8', 'log', `--format=${GRAPH_LOG_FORMAT}`, '-z', '--shortstat',
-        '--diff-merges=first-parent', `-n${n}`, ...(from ? [`--skip=${from}`] : []), '--topo-order', '--decorate=full', '--stdin'],
-      { input: revisions.join('\n') + '\n' })
-      if (r.code === 0) items = parseGraphLog(r.stdout)
-    }
-    let mergeBase = null
-    if (current && remote) {
-      const mb = await gitIn(repo, ['merge-base', current.revision, remote.revision])
-      if (mb.code === 0) mergeBase = mb.stdout.trim()
-    }
-    return { items, current, remote, base, filter: mode === 'list' ? refs.map((r) => r.id) : mode, filterRefs: refs.map((r) => r.id), mergeBase, allRefs: from ? undefined : all }
-  })
+    // log và merge-base không phụ thuộc nhau: chạy cùng lúc.
+    const [r, mb] = await Promise.all([
+      current && revisions.length
+        ? gitIn(repo, ['-c', 'i18n.logOutputEncoding=UTF-8', 'log', `--format=${GRAPH_LOG_FORMAT}`, '-z', '--shortstat',
+          '--diff-merges=first-parent', `-n${n}`, ...(from ? [`--skip=${from}`] : []), '--topo-order', '--decorate=full', '--stdin'],
+        { input: revisions.join('\n') + '\n' })
+        : null,
+      current && remote ? gitIn(repo, ['merge-base', current.revision, remote.revision]) : null
+    ])
+    const items = r?.code === 0 ? parseGraphLog(r.stdout) : []
+    const mergeBase = mb?.code === 0 ? mb.stdout.trim() : null
+    const res = { items, current, remote, base, filter: mode === 'list' ? refs.map((r) => r.id) : mode, filterRefs: refs.map((r) => r.id), mergeBase, allRefs: from ? undefined : all }
+    if (!from) remember(lastGraph, repo, res)
+    return res
+  }
 
   // Diff giữa hai commit/ref (Open Changes của Incoming/Outgoing, Compare with…): danh sách file + diff có giới hạn.
   // `path`: chỉ diff của file đó; `namesOnly`: chỉ danh sách file.
@@ -1143,6 +1217,7 @@ export default function activate(orca, { resolveAlias = hostResolver(), makeSshH
       const r = await gitIn(root, args, { timeoutMs: CLONE })
       record(root, args, r)
       if (r.code !== 0) throw fail('action_failed', r.stderr.trim().split('\n').slice(-4).join('\n') || 'git clone failed')
+      scans.clear()
       return { ok: true, path: host.path.join(root, name) }
     } finally {
       busy.delete('clone')

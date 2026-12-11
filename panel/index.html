@@ -434,7 +434,9 @@
       }
 
       const closed = new Set()      // repos the user collapsed
-      const messages = new Map()    // repo -> draft commit message
+      // repo -> draft commit message. Lưu vào localStorage: Orca vẫn có thể đóng trang panel khi nó bị ẩn lâu.
+      const messages = new Map((() => { try { return Object.entries(JSON.parse(localStorage.getItem('scm.messages') || '{}')) } catch { return [] } })())
+      const saveMessages = () => { try { localStorage.setItem('scm.messages', JSON.stringify(Object.fromEntries([...messages].filter(([, v]) => v)))) } catch {} }
       const diffs = new Map()       // `${repo}|${staged}|${path}` -> diff text
       const busyRepos = new Set()
       const history = new Set()     // repos showing commit history
@@ -503,6 +505,7 @@
         if (mode === 'staged' && !amend && !repo.staged.length) return showError('There are no staged changes to commit.')
         if (!(await run(repo, 'commit', { message, all, amend, ...(then ? { then } : {}) }))) {
           messages.delete(repo.path)
+          saveMessages()
           primaryCommit.delete(repo.path)
           render()
         }
@@ -866,6 +869,7 @@
         if (!who) return
         const msg = (messages.get(repo.path) || '').trimEnd()
         messages.set(repo.path, `${msg}${/Co-authored-by:/i.test(msg) ? '\n' : '\n\n'}Co-authored-by: ${who}`)
+        saveMessages()
         render()
         focusMessage(repo)
       }
@@ -1058,21 +1062,36 @@
       const isSynthetic = (vm) => vm.kind === 'incoming-changes' || vm.kind === 'outgoing-changes'
       const baseName = (p) => p.split(/[\\/]/).pop()
 
+      // Graph đã tải của từng repo: đổi workspace qua lại thì hiện ngay, chỉ tải lại khi ref đổi (key khác).
+      const graphCache = new Map() // repo -> { filter, key, page, items, allRefs }
+      function stashGraph() {
+        if (!graph.repo || !graph.page) return
+        graphCache.delete(graph.repo)
+        graphCache.set(graph.repo, { filter: graph.filter, key: graph.loading ? '' : graph.key, page: graph.page, items: graph.items, allRefs: graph.allRefs })
+        if (graphCache.size > 20) graphCache.delete(graphCache.keys().next().value)
+      }
+
       // Gọi sau mỗi lần status đổi: đổi repo, filter hay ref (checkout, commit, fetch) thì tải lại trang đầu.
       function syncGraph() {
         const repo = graphRepo()
         if (!repo) {
+          stashGraph()
           Object.assign(graph, { repo: null, page: null, items: [], key: '' })
           return renderGraph()
         }
-        if (graph.repo !== repo.path) Object.assign(graph, { repo: repo.path, filter: savedFilter(repo.path), key: '', page: null, items: [] })
+        if (graph.repo !== repo.path) {
+          stashGraph()
+          Object.assign(graph, { repo: repo.path, filter: savedFilter(repo.path), key: '', page: null, items: [], allRefs: [], error: null }, graphCache.get(repo.path))
+          graph.expanded.clear(); graph.files.clear()
+        }
         const key = repoKey(repo)
         if (key !== graph.key && !layout.collapsed.graph) { graph.key = key; loadGraph(true) } else renderGraph()
       }
 
       async function loadGraph(reset) {
         const repo = graphRepo()
-        if (!repo || graph.loading) return
+        if (!repo) return
+        if (graph.loading) { if (reset) graph.pending = true; return } // đang tải (có thể của repo khác): tải lại khi xong
         graph.loading = true
         renderGraph()
         try {
@@ -1093,7 +1112,7 @@
           graph.error = e.message || String(e)
         } finally {
           graph.loading = false
-          renderGraph()
+          if (graph.pending) { graph.pending = false; loadGraph(true) } else renderGraph()
         }
       }
 
@@ -2286,7 +2305,7 @@
           value: messages.get(repo.path) || '', rows: 1
         })
         const grow = () => { box.style.height = 'auto'; box.style.height = `${Math.min(200, Math.max(30, box.scrollHeight + 2))}px` }
-        box.addEventListener('input', () => { messages.set(repo.path, box.value); grow() })
+        box.addEventListener('input', () => { messages.set(repo.path, box.value); saveMessages(); grow() })
         box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); commit(repo) } })
         requestAnimationFrame(grow)
         body.append(box,
@@ -2443,21 +2462,38 @@
       }
 
       let loading = false
+      let queued = false // một refresh(true) đến lúc đang chạy: chạy lại ngay khi xong, không bỏ
       let ticks = 0
+      let lastWs
+      let wsGen = 0 // tăng mỗi lần đổi workspace; câu trả lời của workspace cũ bị bỏ
+      const statusCache = new Map() // workspace -> status lần trước, để đổi qua lại hiện ngay
+      // Workspace remote: Orca không gửi workspaceId cho panel (key dạng "|main|main"), hai workspace có thể trùng
+      // tên + branch. Loại này dùng cache của worker (`scm.cached`), worker biết id thật.
+      const cacheable = (key) => !!key && !key.startsWith('|')
+      function cacheStatus(key, status) {
+        if (!cacheable(key) || status.repos.some((r) => r.stale)) return
+        statusCache.delete(key)
+        statusCache.set(key, status)
+        if (statusCache.size > 20) statusCache.delete(statusCache.keys().next().value)
+      }
       // Polls only re-check the expanded repositories; collapsed ones every 6th poll (~30s).
       async function refresh(force) {
-        if (loading) return
+        if (loading) { queued ||= force; return }
         loading = true
+        const gen = wsGen
+        const wsKey = lastWs
         try {
           const prev = new Map(((data && data.repos) || []).map((r) => [r.path, r]))
           const skip = force || ++ticks % 6 === 0 ? [] : [...closed].filter((p) => prev.has(p))
           const next = await plugin.request('scm.status', { skip }, { timeoutMs: 60000 })
+          if (gen !== wsGen) return cacheStatus(wsKey, next) // đã chuyển đi: vẫn nhớ cho lần quay lại
           next.repos = next.repos.map((r) => (r.stale ? prev.get(r.path) : r)).filter(Boolean)
           const json = JSON.stringify(next)
           if (!force && json === lastJson) return
           if (json !== lastJson) { logs.clear(); await reloadDiffs() }
           lastJson = json
           data = next
+          cacheStatus(wsKey, next)
           render()
           syncGraph()
           syncIconTheme(next.iconTheme ?? null)
@@ -2465,6 +2501,7 @@
           showError(`The worker didn't answer: ${e.message || e}`)
         } finally {
           loading = false
+          if (queued) { queued = false; refresh(true) }
         }
       }
 
@@ -2477,13 +2514,37 @@
       setInterval(() => { if (!document.hidden && !busyRepos.size && !menuEl && !document.querySelector('.qp')) refresh(false) }, 5000)
       document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(false) })
 
-      let lastWs
       let started = false
+      // Trang panel vừa mở lại (Orca đóng trang khi ẩn) hoặc workspace chưa có trong statusCache: worker còn giữ
+      // status và trang Graph đầu của lần trước, hiện tạm trong lúc refresh(true) chạy.
+      async function fromWorkerCache(gen) {
+        try {
+          const cached = await plugin.request('scm.cached', {})
+          if (!cached || gen !== wsGen || data) return
+          const g = cached.graph
+          const repo = g && cached.status.repos.find((r) => r.path === g.repo)
+          // Chỉ dùng khi đúng filter đã lưu; đúng HEAD hiện tại thì khỏi tải lại (key khớp).
+          if (repo && JSON.stringify(g.res.filter) === JSON.stringify(savedFilter(g.repo))) {
+            const fresh = repo.oid && (g.res.current?.revision || '').startsWith(repo.oid)
+            graphCache.set(g.repo, { filter: g.res.filter, key: fresh ? repoKey(repo) : '', page: g.res, items: g.res.items, allRefs: g.res.allRefs || [] })
+          }
+          data = cached.status
+          render()
+          syncGraph()
+        } catch {}
+      }
       window.orca.on('workspace.changed', ({ context }) => {
         const key = context ? `${context.workspaceId || ''}|${context.displayName}|${context.branch}` : ''
         if (key === lastWs) return
         lastWs = key
         started = true
+        wsGen++
+        // Hiện ngay status lần trước của workspace này (nếu có), không thì để trống chờ: tránh thao tác nhầm trên repo của workspace cũ.
+        data = (cacheable(key) && statusCache.get(key)) || null
+        lastJson = ''
+        render()
+        syncGraph()
+        if (!data) fromWorkerCache(wsGen)
         loadAgents()
         refresh(true)
       })

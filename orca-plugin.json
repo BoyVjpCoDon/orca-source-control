@@ -8,7 +8,7 @@
   "license": "MIT",
   "icon": "assets/icon.png",
   "engines": {
-    "orca": ">=1.4.274"
+    "orca": ">=1.4.291"
   },
   "pluginApi": 1,
   "main": "worker/main.mjs",
@@ -22,7 +22,8 @@
           "viewBox": "0 0 16 16",
           "mode": "fill"
         },
-        "entry": "panel/index.html"
+        "entry": "panel/index.html",
+        "whenHidden": "keep"
       }
     ],
     "statusBarItems": [
