@@ -1052,8 +1052,8 @@
       }
       const storeGet = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v) } catch { return d } }
       const storeSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch {} }
-      // Filter lưu theo repo như scm.graphView.referencesFilter.
-      const savedFilter = (repo) => storeGet('scm.graph.filter', {})[repo] || 'auto'
+      // Filter lưu theo repo như scm.graphView.referencesFilter. Chưa chọn thì: worktree chính All, worktree khác Auto.
+      const savedFilter = (repo) => storeGet('scm.graph.filter', {})[repo.path] || (repo.primary ? 'all' : 'auto')
       const saveFilter = (repo, f) => { const all = storeGet('scm.graph.filter', {}); all[repo] = f; storeSet('scm.graph.filter', all) }
 
       const graphRepos = () => ((data && data.repos) || []).filter((r) => !r.error)
@@ -1081,7 +1081,7 @@
         }
         if (graph.repo !== repo.path) {
           stashGraph()
-          Object.assign(graph, { repo: repo.path, filter: savedFilter(repo.path), key: '', page: null, items: [], allRefs: [], error: null }, graphCache.get(repo.path))
+          Object.assign(graph, { repo: repo.path, filter: savedFilter(repo), key: '', page: null, items: [], allRefs: [], error: null }, graphCache.get(repo.path))
           graph.expanded.clear(); graph.files.clear()
         }
         const key = repoKey(repo)
@@ -2528,7 +2528,7 @@
           const g = cached.graph
           const repo = g && cached.status.repos.find((r) => r.path === g.repo)
           // Chỉ dùng khi đúng filter đã lưu; đúng HEAD hiện tại thì khỏi tải lại (key khớp).
-          if (repo && JSON.stringify(g.res.filter) === JSON.stringify(savedFilter(g.repo))) {
+          if (repo && JSON.stringify(g.res.filter) === JSON.stringify(savedFilter(repo))) {
             const fresh = repo.oid && (g.res.current?.revision || '').startsWith(repo.oid)
             graphCache.set(g.repo, { filter: g.res.filter, key: fresh ? repoKey(repo) : '', page: g.res, items: g.res.items, allRefs: g.res.allRefs || [] })
           }

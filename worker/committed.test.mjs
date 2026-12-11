@@ -46,6 +46,7 @@ test('Committed group, line counts and diff tabs (also in a linked worktree)', a
   let { handlers, opened } = mount(repo)
   let st = (await handlers['scm.status']({})).repos[0]
   assert.equal(st.committed, null)
+  assert.equal(st.primary, true) // worktree chính
 
   await git(repo, ['switch', '-q', '-c', 'feature'])
   await writeFile(path.join(repo, 'a.txt'), 'one\nTWO\nthree\n')
@@ -104,7 +105,7 @@ test('Committed group, line counts and diff tabs (also in a linked worktree)', a
   await git(repo, ['worktree', 'add', '-q', '-b', 'wt-branch', wt])
   await writeFile(path.join(wt, 'a.txt'), 'changed\n')
   ;({ handlers, opened } = mount(wt))
-  await handlers['scm.status']({})
+  assert.equal((await handlers['scm.status']({})).repos[0].primary, false) // linked worktree
   await handlers['scm.openDiffTab']({ repo: wt, path: 'a.txt' })
   assert.equal(opened.at(-1), '.scm-diff/worktree-a.txt.scmdiff')
   assert.match(JSON.parse(await readFile(path.join(wt, opened.at(-1)), 'utf8')).diff, /^\+changed$/m)

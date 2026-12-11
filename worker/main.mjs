@@ -459,26 +459,41 @@ export default function activate(orca, { resolveAlias = hostResolver(), makeSshH
     return value
   }
 
+  // Repo là worktree chính (git dir == git common dir) hay linked worktree. Không đổi suốt đời repo nên nhớ lại;
+  // lệnh lỗi (vd. SSH đứt) thì không nhớ, lần poll sau hỏi lại.
+  const primaryCache = new Map()
+  async function isPrimaryWorktree(repo) {
+    const key = `${host.alias ?? ''}|${repo}`
+    if (primaryCache.has(key)) return primaryCache.get(key)
+    const r = await gitIn(repo, ['rev-parse', '--git-dir', '--git-common-dir'])
+    if (r.code !== 0) return false
+    const [gitDir, commonDir] = r.stdout.trim().split('\n')
+    primaryCache.set(key, gitDir === commonDir)
+    return gitDir === commonDir
+  }
+
   async function repoStatus(repo) {
     // Qua SSH mỗi lệnh là một round trip: lệnh không cần kết quả status thì chạy cùng lúc với status.
     const independent = Promise.all([
       gitIn(repo, ['for-each-ref', `--format=%(HEAD)${SEP}%(refname)${SEP}%(upstream:short)${SEP}%(upstream:track)`, 'refs/heads', 'refs/remotes']),
       gitIn(repo, ['stash', 'list', `--format=%gd${SEP}%s`]),
       gitIn(repo, ['remote']),
-      repoState(repo)
+      repoState(repo),
+      isPrimaryWorktree(repo)
     ])
     independent.catch(() => {}) // status lỗi thì return sớm, không để rejection treo
     const { code, stdout, stderr, timedOut, untrackedSkipped } = await gitStatus(host, repo)
     if (timedOut) return { path: repo, error: `git status took longer than ${STATUS_TIMEOUT / 1000}s, even without untracked files.` }
     if (code !== 0) return { path: repo, error: stderr.trim() || `git status exited with ${code}` }
     const st = parseStatus(stdout)
-    const [[refs, stash, remotes, state], counted, committed] = await Promise.all([independent, withLineCounts(repo, st), committedChanges(repo, st)])
+    const [[refs, stash, remotes, state, primary], counted, committed] = await Promise.all([independent, withLineCounts(repo, st), committedChanges(repo, st)])
     return {
       path: repo,
       ...counted,
       untrackedSkipped,
       committed,
       state,
+      primary,
       branches: refs.code === 0 ? parseRefs(refs.stdout) : { local: [], remote: [] },
       stashes: stash.code === 0 ? parseStashes(stash.stdout) : [],
       remotes: remotes.code === 0 ? remotes.stdout.split('\n').filter(Boolean) : []
