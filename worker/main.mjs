@@ -79,7 +79,7 @@ export function parseStatus(out, limit = STATUS_LIMIT) {
   return r
 }
 
-// `git for-each-ref --format=%(HEAD)SEP%(refname)SEP%(upstream:short)SEP%(upstream:track)SEP%(objectname) refs/heads refs/remotes`
+// `git for-each-ref --format=%(HEAD)SEP%(refname)SEP%(upstream:short)SEP%(upstream:track)SEP%(objectname) refs/heads refs/remotes refs/tags` (dòng tag bị bỏ qua, chỉ dùng cho refsKey)
 export function parseRefs(out) {
   const local = []
   const remote = []
@@ -487,7 +487,7 @@ export default function activate(orca, { resolveAlias = hostResolver(), makeSshH
   async function repoStatus(repo) {
     // Qua SSH mỗi lệnh là một round trip: lệnh không cần kết quả status thì chạy cùng lúc với status.
     const independent = Promise.all([
-      gitIn(repo, ['for-each-ref', `--format=%(HEAD)${SEP}%(refname)${SEP}%(upstream:short)${SEP}%(upstream:track)${SEP}%(objectname)`, 'refs/heads', 'refs/remotes']),
+      gitIn(repo, ['for-each-ref', `--format=%(HEAD)${SEP}%(refname)${SEP}%(upstream:short)${SEP}%(upstream:track)${SEP}%(objectname)`, 'refs/heads', 'refs/remotes', 'refs/tags']),
       gitIn(repo, ['stash', 'list', `--format=%gd${SEP}%s`]),
       gitIn(repo, ['remote']),
       repoState(repo),
@@ -507,7 +507,7 @@ export default function activate(orca, { resolveAlias = hostResolver(), makeSshH
       state,
       primary,
       branches: refs.code === 0 ? parseRefs(refs.stdout) : { local: [], remote: [] },
-      // Dấu vân tay của mọi nhánh local/remote kèm commit nó trỏ tới: main di chuyển ở worktree khác hay fetch thì panel biết để tải lại Graph.
+      // Dấu vân tay của mọi nhánh local/remote và tag kèm commit nó trỏ tới: main di chuyển ở worktree khác, fetch hay tạo/xoá tag thì panel biết để tải lại Graph.
       refsKey: refs.code === 0 ? createHash('sha1').update(refs.stdout).digest('hex') : null,
       stashes: stash.code === 0 ? parseStashes(stash.stdout) : [],
       remotes: remotes.code === 0 ? remotes.stdout.split('\n').filter(Boolean) : []
