@@ -1128,8 +1128,8 @@
           if (p.baseTwin) colorMap.set(p.baseTwin.id, G.historyItemBaseRefColor)
         }
         for (const id of p.filterRefs) if (!colorMap.has(id)) colorMap.set(id, undefined)
-        // Auto: nhánh khác nằm trên commit đang hiện vẫn có badge (màu lane, gom theo số lượng) như All; tag thì ẩn.
-        if (graph.filter === 'auto') for (const r of graph.allRefs) if (r.category !== 'tags' && !colorMap.has(r.id)) colorMap.set(r.id, undefined)
+        // Auto: nhánh khác và tag nằm trên commit đang hiện vẫn có badge (màu lane, gom theo số lượng) như All (khác VS Code: tag cũng hiện).
+        if (graph.filter === 'auto') for (const r of graph.allRefs) if (!colorMap.has(r.id)) colorMap.set(r.id, undefined)
         const inFilter = (ref) => !!ref && p.filterRefs.includes(ref.id)
         return G.toISCMHistoryItemViewModelArray(graph.items, colorMap, p.current || undefined, p.remote || undefined, p.base || undefined,
           inFilter(p.remote), inFilter(p.current), p.mergeBase || undefined)
