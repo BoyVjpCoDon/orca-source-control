@@ -192,7 +192,8 @@ test('a workspace on an Orca environment is found through `orca worktree list --
       async call(method) {
         // Context chỉ có id; workspace.list chỉ có workspace của runtime máy này.
         if (method === 'workspace.readContext') return { workspaceId: 'identity:wt2:local:inst-1', displayName: 'main', branch: 'main' }
-        if (method === 'workspace.list') return { workspaces: [] }
+        // Có sẵn workspace local trùng cả tên lẫn nhánh `main`: không được ghép nhầm vào đó.
+        if (method === 'workspace.list') return { workspaces: [{ id: 'other::/local/main', kind: 'worktree', name: 'main', path: '/local/main', branch: 'main', hostId: null }] }
         if (method === 'settings.get') return { settings: { scanDepth: 0 } }
       }
     }

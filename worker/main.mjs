@@ -290,10 +290,14 @@ export default function activate(orca, { resolveAlias = hostResolver(), makeSshH
     const ctx = await orca.host.call('workspace.readContext', {})
     if (!ctx) return null
     const { workspaces } = await orca.host.call('workspace.list', {})
-    const row =
-      workspaces.find((w) => ctx.workspaceId && w.id === ctx.workspaceId) ??
-      workspaces.find((w) => w.name === ctx.displayName && w.branch === ctx.branch)
-    if (!row) return (ctx.workspaceId && (await environmentWorkspace(ctx.workspaceId))) || { name: ctx.displayName, path: null, remote: false }
+    let row = workspaces.find((w) => ctx.workspaceId && w.id === ctx.workspaceId)
+    if (!row && ctx.workspaceId) {
+      // Tra environment trước khi ghép theo tên: workspace remote `main` và workspace local `main` trùng cả tên lẫn nhánh.
+      const envWs = await environmentWorkspace(ctx.workspaceId).catch(() => null)
+      if (envWs) return envWs
+    }
+    row ??= workspaces.find((w) => w.name === ctx.displayName && w.branch === ctx.branch)
+    if (!row) return { name: ctx.displayName, path: null, remote: false }
     const remote = row.hostId != null && row.hostId !== 'local'
     const alias = remote ? await resolveAlias(row.hostId) : null
     return { id: row.id, name: row.name, kind: row.kind, path: row.path, remote, ...(alias ? { host: alias } : {}), ...(remote && !alias ? { unreachable: true } : {}) }
