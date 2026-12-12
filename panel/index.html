@@ -218,13 +218,13 @@
       .hrow:hover .gc svg circle:nth-of-type(2) { stroke: var(--soft); }
       .hrow .gc.current svg circle:last-child, .hrow .gc.incoming-changes svg circle:last-child, .hrow .gc.outgoing-changes svg circle:last-child { fill: var(--bg); }
       .hrow.expanded .gc svg > path:last-of-type { stroke-width: 3px; }
-      .hrow .hl { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 6px; overflow: hidden; white-space: nowrap; margin-left: 2px; }
+      .hrow .hl { flex: 1; min-width: 20ch; display: flex; align-items: baseline; gap: 6px; overflow: hidden; white-space: nowrap; margin-left: 2px; }
       .hrow .hl .n { overflow: hidden; text-overflow: ellipsis; flex-shrink: 1; }
       .hrow .hl .d { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; flex-shrink: 100; }
       .hrow.current .hl .n, .hrow.current .hl .d { font-weight: 600; }
-      .hrow .labels { display: flex; flex-shrink: 0; margin-left: 4px; gap: 4px; }
-      .hrow .label { display: flex; align-items: center; border-radius: 10px; line-height: 18px; height: 18px; padding: 0 1px; }
-      .hrow .label svg.i { width: 16px; height: 16px; margin: 1px; }
+      .hrow .labels { display: flex; min-width: 0; margin-left: 4px; gap: 4px; }
+      .hrow .label { display: flex; align-items: center; border-radius: 10px; line-height: 18px; height: 18px; padding: 0 1px; min-width: 0; }
+      .hrow .label svg.i { width: 16px; height: 16px; margin: 1px; flex-shrink: 0; }
       .hrow .label svg.i.ci-branch { width: 12px; height: 12px; margin: 3px; }
       .hrow .label .lc { font-size: 12px; padding-left: 4px; }
       .hrow .label .ln { font-size: 12px; padding-right: 4px; overflow: hidden; text-overflow: ellipsis; max-width: 100px; white-space: nowrap; }
