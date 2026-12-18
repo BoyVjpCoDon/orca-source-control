@@ -2,7 +2,9 @@
 // Lệnh SSH chỉ ghép từ text cố định + từng tham số được single-quote POSIX (`shq`), nên input
 // từ panel không bao giờ thành cú pháp shell ở máy remote.
 import { execFile, spawn } from 'node:child_process'
+import { chmodSync, lstatSync, mkdirSync, mkdtempSync } from 'node:fs'
 import { access, appendFile, lstat, mkdir, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
+import { homedir, tmpdir } from 'node:os'
 import path from 'node:path'
 
 const MAX_OUTPUT = 32 * 1024 * 1024 // trần cứng cho stdout; vượt thì báo `truncated`, không cắt im lặng
@@ -145,12 +147,43 @@ export function localHost() {
 
 // ---------- SSH ----------
 
+const MAX_CONTROL_PATH_SAFE = 86 // chừa chỗ cho hậu tố tạm ~17 ký tự khi OpenSSH bind socket (< 104 byte)
+
+function ensurePrivateDir(dir) {
+  try {
+    mkdirSync(dir, { recursive: true, mode: 0o700 })
+    const st = lstatSync(dir)
+    if (st.isSymbolicLink() || !st.isDirectory()) return false
+    if (typeof process.getuid === 'function' && st.uid !== process.getuid()) return false
+    if (process.platform !== 'win32' && (st.mode & 0o077) !== 0) chmodSync(dir, 0o700)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Thư mục riêng của user (0700) cho ControlMaster socket, tránh /tmp dùng chung và giữ path dưới giới hạn Unix socket. */
+export function resolveControlDir(overrideDir) {
+  if (overrideDir && ensurePrivateDir(overrideDir)) return overrideDir
+  const uid = process.getuid?.() ?? 'user'
+  const candidates = [
+    process.env.XDG_RUNTIME_DIR && path.join(process.env.XDG_RUNTIME_DIR, 'orca-scm'),
+    path.join(homedir(), '.ssh', 'orca-scm'),
+    path.join(tmpdir(), `orca-scm-${uid}`)
+  ].filter(Boolean)
+  for (const limit of [MAX_CONTROL_PATH_SAFE, 103]) {
+    for (const dir of candidates) {
+      if (dir.length + 1 + 40 <= limit && ensurePrivateDir(dir)) return dir
+    }
+  }
+  return mkdtempSync(path.join(tmpdir(), 'orca-scm-'))
+}
+
 const SSH_OPTS = [
   '-o', 'BatchMode=yes', // không bao giờ hỏi mật khẩu/passphrase
   '-o', 'ConnectTimeout=8',
   '-o', 'LogLevel=ERROR',
   '-o', 'ControlMaster=auto',
-  '-o', 'ControlPath=/tmp/vscode-scm-%C', // ngắn để không vượt giới hạn 104 ký tự của unix socket
   '-o', 'ControlPersist=1800', // giữ kết nối chủ 30 phút sau lệnh cuối: quay lại workspace remote khỏi mở lại (~1s)
   '-o', 'ServerAliveInterval=15', // kết nối chết (Mac sleep, đổi mạng) bị bỏ sau ~30s thay vì làm lệnh treo
   '-o', 'ServerAliveCountMax=2'
@@ -196,11 +229,18 @@ function limiter(max) {
  * Host SSH. `sshCommand` chỉ để test thay `ssh` bằng script giả.
  * `remoteCommand` luôn là text cố định + tham số đã `shq`.
  */
-export function sshHost(alias, { sshCommand = 'ssh' } = {}) {
+export function sshHost(alias, { sshCommand = 'ssh', controlDir } = {}) {
   if (!isSafeAlias(alias)) throw fail('invalid_params', `Invalid SSH host alias "${alias}".`)
   const limit = limiter(SSH_CONCURRENCY)
+  let controlPath = null
   const ssh = (remoteCommand, opts = {}) =>
-    limit(() => execProcess(sshCommand, [...SSH_OPTS, '--', alias, remoteCommand], { ...opts, env: { ...process.env, LC_ALL: 'C' } }))
+    limit(() => {
+      if (!controlPath) controlPath = path.join(resolveControlDir(controlDir), '%C')
+      return execProcess(sshCommand, [...SSH_OPTS, '-o', `ControlPath=${controlPath}`, '--', alias, remoteCommand], {
+        ...opts,
+        env: { ...process.env, LC_ALL: 'C' }
+      })
+    })
   const sh = async (script, args, opts) => {
     const r = await ssh(`sh -c ${shq(script)} sh ${args.map(shq).join(' ')}`, opts)
     if (r.code === 255) throw fail('unavailable', `ssh ${alias}: ${r.stderr.trim() || 'connection failed'}`)

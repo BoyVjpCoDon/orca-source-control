@@ -3,11 +3,11 @@
 // trên máy này. Nhờ vậy test kiểm được quote của từng tham số mà không cần server thật.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { chmod, mkdtemp, mkdir, readFile, realpath, writeFile } from 'node:fs/promises'
+import { chmod, lstat, mkdtemp, mkdir, readFile, realpath, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import activate, { git } from './main.mjs'
-import { hostResolver, isSafeAlias, shq, sshHost } from './runner.mjs'
+import { hostResolver, isSafeAlias, resolveControlDir, shq, sshHost } from './runner.mjs'
 
 async function fakeSsh(dir) {
   const file = path.join(dir, 'fake-ssh')
@@ -212,4 +212,31 @@ test('a workspace on an Orca environment is found through `orca worktree list --
   assert.deepEqual(status.repos[0].changes.map((f) => f.path), ['a.txt'])
   await handlers['scm.status']()
   assert.equal(cli.filter((c) => c.startsWith('worktree')).length, 2) // nhớ theo id: không tra lại lần sau
+})
+
+test('SSH ControlPath uses a private 0700 directory outside /tmp root and fits socket limits', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'scm-ctl-'))
+  const controlDir = path.join(dir, 'sock')
+  const argsFile = path.join(dir, 'args.txt')
+  const sshSpy = path.join(dir, 'spy-ssh')
+  await writeFile(sshSpy, `#!/bin/sh\nprintf '%s\\n' "$@" > ${shq(argsFile)}\nexit 0\n`)
+  await chmod(sshSpy, 0o755)
+  const h = sshHost('myhost', { sshCommand: sshSpy, controlDir })
+  await h.rm('/tmp/unused')
+  const args = (await readFile(argsFile, 'utf8')).trim().split('\n')
+  const cpOpt = args.find((a) => a.startsWith('ControlPath='))
+  assert.ok(cpOpt, 'passes ControlPath option')
+  const cp = cpOpt.slice('ControlPath='.length)
+  assert.ok(cp.startsWith(controlDir + path.sep) && cp.endsWith('/%C'))
+  assert.notEqual(path.dirname(cp), '/tmp')
+  const st = await lstat(path.dirname(cp))
+  assert.equal(st.mode & 0o777, 0o700)
+  // Default resolved dir must stay within OpenSSH socket path length limit even with 40-char %C.
+  const def = resolveControlDir()
+  assert.ok(path.join(def, 'a'.repeat(40)).length <= 103)
+  assert.equal((await lstat(def)).mode & 0o777, 0o700)
+  // Rejects symlinks as control directory override and falls back cleanly.
+  const link = path.join(dir, 'link')
+  await symlink(controlDir, link)
+  assert.notEqual(resolveControlDir(link), link)
 })

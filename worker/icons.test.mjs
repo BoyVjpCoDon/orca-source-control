@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { execProcess } from './runner.mjs'
-import { iconThemeReader } from './icons.mjs'
+import { iconThemeReader, userDataDir } from './icons.mjs'
 
 // Dựng thư mục dữ liệu Orca giả: profile index, profile-state.db (sqlite) và một plugin icon theme.
 async function fakeOrca(setting) {
@@ -49,4 +49,15 @@ test('no icon theme, an unknown theme or unreadable data gives null', async () =
   assert.equal(await iconThemeReader({ dataDir: await fakeOrca('plugin:acme.icons/nope') }).current(), null)
   assert.equal(await iconThemeReader({ dataDir: await fakeOrca('plugin:../../x/dark') }).current(), null)
   assert.equal(await iconThemeReader({ dataDir: path.join(tmpdir(), 'does-not-exist') }).current(), null)
+  const traversalDir = await fakeOrca('plugin:acme.icons/dark')
+  await writeFile(path.join(traversalDir, 'orca-profile-index.json'), JSON.stringify({ activeProfileId: '..' }))
+  assert.equal(await iconThemeReader({ dataDir: traversalDir }).current(), null)
+})
+
+test('userDataDir resolves Orca data path across platforms', () => {
+  assert.equal(userDataDir('linux', { ORCA_USER_DATA_PATH: '/custom/orca' }, '/home/u'), '/custom/orca')
+  assert.equal(userDataDir('darwin', {}, '/Users/u'), '/Users/u/Library/Application Support/orca')
+  assert.equal(userDataDir('linux', {}, '/home/u'), '/home/u/.config/orca')
+  assert.equal(userDataDir('linux', { XDG_CONFIG_HOME: '/xdg' }, '/home/u'), '/xdg/orca')
+  assert.equal(userDataDir('win32', { APPDATA: 'C:\\Users\\u\\AppData\\Roaming' }, 'C:\\Users\\u'), path.join('C:\\Users\\u\\AppData\\Roaming', 'orca'))
 })

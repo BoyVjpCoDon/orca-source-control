@@ -12,14 +12,19 @@ import { execProcess } from './runner.mjs'
 const CACHE_MS = 15_000
 const MAX_ICON = 64 * 1024
 
-const userDataDir = () => process.env.ORCA_USER_DATA_PATH || path.join(homedir(), 'Library', 'Application Support', 'orca')
+export function userDataDir(platform = process.platform, env = process.env, home = homedir()) {
+  if (env.ORCA_USER_DATA_PATH) return env.ORCA_USER_DATA_PATH
+  if (platform === 'darwin') return path.join(home, 'Library', 'Application Support', 'orca')
+  if (platform === 'win32') return path.join(env.APPDATA || path.join(home, 'AppData', 'Roaming'), 'orca')
+  return path.join(env.XDG_CONFIG_HOME || path.join(home, '.config'), 'orca')
+}
 const inside = (dir, p) => p.startsWith(dir + path.sep)
 
 /** Theme id đang bật (vd "plugin:stablyai.orca-material-icons/material"), hoặc null. */
 async function activeThemeId(dataDir) {
   const index = JSON.parse(await readFile(path.join(dataDir, 'orca-profile-index.json'), 'utf8'))
   const profile = String(index.activeProfileId || 'local-default')
-  if (!/^[A-Za-z0-9._-]+$/.test(profile)) return null
+  if (!/^[A-Za-z0-9._-]+$/.test(profile) || /^\.+$/.test(profile)) return null
   const db = path.join(dataDir, 'profiles', profile, 'profile-state.db')
   // Thử `-readonly` trước (đúng khi Orca đang mở DB ở chế độ WAL); lỗi (WAL chưa có -shm, kết nối chỉ đọc không tạo
   // được) thì đọc kiểu `immutable=1`. Đọc trúng lúc Orca đang ghi mà ra dữ liệu hỏng thì chỉ mất icon tạm thời.
