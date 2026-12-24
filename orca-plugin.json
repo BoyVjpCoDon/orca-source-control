@@ -3,11 +3,41 @@
   "execution": "trusted-worker",
   "id": "source-control",
   "publisher": "boyvjpcodon",
-  "name": "Source Control",
+  "name": "Git Source Control & Graph",
   "version": "0.1.3",
-  "description": "Source Control sidebar modelled on VS Code's: commit box with Staged/Changes on top, commit Graph below. Works for local folders and for workspaces on SSH hosts (git runs over ssh).",
+  "description": "Git at a glance in Orca's sidebar, always beside your code: VS Code-style staging, commit and sync, with a live commit graph below. For local folders and SSH workspaces.",
   "license": "MIT",
   "icon": "assets/icon.png",
+  "cover": {
+    "path": "assets/store/cover.png",
+    "alt": "The Source Control panel: commit box with staged and changed files on top, commit graph below"
+  },
+  "screenshots": [
+    {
+      "path": "assets/store/window.png",
+      "alt": "A side-by-side diff next to the Source Control panel, with changes, committed files and the commit graph"
+    },
+    {
+      "path": "assets/store/ssh.png",
+      "alt": "The panel on a workspace on the SSH host devbox, with staged files and the commit graph"
+    },
+    {
+      "path": "assets/store/graph.png",
+      "alt": "Commit graph with a hover card showing authors, message, line counts and tag"
+    },
+    {
+      "path": "assets/store/agent.png",
+      "alt": "Files that differ from main, and a warning that an agent is still working before a commit"
+    },
+    {
+      "path": "assets/store/commands.png",
+      "alt": "Branch picker, the Git menu open on Branch, and a merge stopped on two conflicts"
+    },
+    {
+      "path": "assets/store/themes.png",
+      "alt": "Three repositories in one folder, in Orca's light and dark themes"
+    }
+  ],
   "engines": {
     "orca": ">=1.4.291"
   },
