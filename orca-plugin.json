@@ -4,7 +4,7 @@
   "id": "source-control",
   "publisher": "boyvjpcodon",
   "name": "Git Source Control & Graph",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Git at a glance in Orca's sidebar, always beside your code: VS Code-style staging, commit and sync, with a live commit graph below. For local folders and SSH workspaces.",
   "license": "MIT",
   "icon": "assets/icon.png",
