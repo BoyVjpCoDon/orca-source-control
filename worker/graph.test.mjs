@@ -80,7 +80,9 @@ test('scm.graph pages commits and resolves current, upstream and merge base', as
 
   const p2 = await handlers['scm.graph']({ repo, skip: 3, limit: 3 })
   assert.deepEqual(p2.items.map((i) => i.subject), ['c2', 'c1'])
-  assert.equal(p2.allRefs, undefined)
+  // Orca từ chối cả câu trả lời nếu có field `undefined` (không phải JSON).
+  assert.ok(!('allRefs' in p2))
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(p2)), p2)
 
   const only = await handlers['scm.graph']({ repo, filter: ['refs/remotes/origin/main'] })
   assert.deepEqual(only.filter, ['refs/remotes/origin/main'])

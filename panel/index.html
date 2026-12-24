@@ -1603,8 +1603,11 @@
           more.addEventListener('click', () => loadGraph(false))
           rows.push(more)
           // scm.graph.pageOnScroll: dòng Load More lọt vào tầm nhìn thì tự tải trang kế.
-          moreObserver = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting) && !graph.loading) loadGraph(false) }, { root: box })
-          moreObserver.observe(more)
+          // Vừa tải lỗi thì chờ người dùng bấm, không thì mỗi lần vẽ lại sẽ gọi lặp liên tục.
+          if (!graph.error) {
+            moreObserver = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting) && !graph.loading) loadGraph(false) }, { root: box })
+            moreObserver.observe(more)
+          }
         }
         if (graph.error) rows.unshift(el('div', { className: 'note', textContent: graph.error }))
         else if (!rows.length) rows.push(el('div', { className: 'note', textContent: graph.loading || !graph.page ? 'Loading…' : 'The selected source control provider does not have any source control history items.' }))

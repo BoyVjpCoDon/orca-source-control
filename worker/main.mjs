@@ -1162,7 +1162,7 @@ export default function activate(orca, { resolveAlias = hostResolver(), makeSshH
     ])
     const items = r?.code === 0 ? parseGraphLog(r.stdout) : []
     const mergeBase = mb?.code === 0 ? mb.stdout.trim() : null
-    const res = { items, current, remote, base, baseTwin, filter: mode === 'list' ? refs.map((r) => r.id) : mode, filterRefs: refs.map((r) => r.id), mergeBase, allRefs: from ? undefined : all }
+    const res = { items, current, remote, base, baseTwin, filter: mode === 'list' ? refs.map((r) => r.id) : mode, filterRefs: refs.map((r) => r.id), mergeBase, ...(from ? {} : { allRefs: all }) }
     if (!from) remember(lastGraph, repo, res)
     return res
   }
