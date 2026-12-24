@@ -222,14 +222,17 @@
       .hrow .hl .n { overflow: hidden; text-overflow: ellipsis; flex-shrink: 1; }
       .hrow .hl .d { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; flex-shrink: 100; }
       .hrow.current .hl .n, .hrow.current .hl .d { font-weight: 600; }
-      .hrow .labels { display: flex; min-width: 0; margin-left: 4px; gap: 4px; }
-      .hrow .label { display: flex; align-items: center; border-radius: 10px; line-height: 18px; height: 18px; padding: 0 1px; min-width: 0; }
+      .hrow .labels { display: flex; flex-shrink: 0; margin-left: 4px; gap: 4px; }
+      .hrow .label { display: flex; align-items: center; flex-shrink: 0; border-radius: 10px; line-height: 18px; height: 18px; padding: 0 1px; overflow: hidden; }
+      .hrow .label[hidden] { display: none; }
+      .hrow .label.more { justify-content: center; width: 28px; font-size: 12px; background: var(--badge-bg); color: var(--badge-fg); }
       .hrow .label svg.i { width: 16px; height: 16px; margin: 1px; flex-shrink: 0; }
       .hrow .label svg.i.ci-branch { width: 12px; height: 12px; margin: 3px; }
-      .hrow .label .lc { font-size: 12px; padding-left: 4px; }
       .hrow .label .ln { font-size: 12px; padding-right: 4px; overflow: hidden; text-overflow: ellipsis; max-width: 100px; white-space: nowrap; }
       .hrow .acts { display: none; margin-left: 4px; flex-shrink: 0; }
       .hrow:hover .acts, .hrow:focus-within .acts { display: flex; }
+      /* Nút hiện ra lấy chỗ của tiêu đề, không đẩy nhãn */
+      .hrow:hover .hl, .hrow:focus-within .hl { min-width: calc(20ch - 28px); }
       .hfile { display: flex; align-items: center; height: 22px; padding-right: 4px; cursor: pointer; min-width: 0; font-size: 13px; }
       .hfile:hover { background: var(--soft); }
       .hfile .gc { display: flex; flex-shrink: 0; height: 22px; padding-left: 2px; }
@@ -1136,32 +1139,68 @@
       }
 
       const REF_ICON = { target: 'target', branch: 'branch', cloud: 'cloud', tag: 'tag' }
-      function badge(color, iconName, name, count, title) {
-        const b = el('span', { className: 'label', title: title || name || '' })
-        b.style.background = G.cssColor(color)
+      function badge(ref) {
+        const b = el('span', { className: 'label', title: ref.name }, icon(REF_ICON[ref.icon] || 'branch'), el('span', { className: 'ln', textContent: ref.name }))
+        b.style.background = G.cssColor(ref.color)
         b.style.color = 'var(--bg)'
-        if (count) b.append(el('span', { className: 'lc', textContent: String(count) }))
-        b.append(icon(REF_ICON[iconName] || 'branch'))
-        if (name) b.append(el('span', { className: 'ln', textContent: name }))
         return b
       }
-      // _renderBadges (VP:587-662), khác VS Code: ref đầu có màu và mọi ref current/upstream/base đều có badge riêng kèm tên
-      // (main không bị gộp thành icon trơn); còn lại gom theo màu + icon; ref không màu ẩn.
+      // Khác VS Code (_renderBadges, VP:587-662, gom ref theo màu thành icon): mỗi ref có màu một badge kèm tên,
+      // ref đầu và current/upstream/base đứng trước; fitLabels gộp phần không đủ chỗ vào "+N". Ref không màu ẩn.
       const NAMED_COLORS = new Set([G.historyItemRefColor, G.historyItemRemoteRefColor, G.historyItemBaseRefColor])
       function badges(item) {
         const refs = item.references || []
         const named = refs.filter((r, i) => r.color && (i === 0 || NAMED_COLORS.has(r.color)))
-        const groups = new Map()
-        for (const r of refs) {
-          if (!r.color || named.includes(r)) continue
-          const k = `${r.color}|${r.icon}`
-          groups.set(k, [...(groups.get(k) || []), r])
-        }
-        return [
-          ...named.map((r) => badge(r.color, r.icon, r.name)),
-          ...[...groups.values()].map((list) => badge(list[0].color, list[0].icon, null, list.length > 1 ? list.length : 0, list.map((r) => r.name).join(', ')))
-        ]
+        const list = [...named, ...refs.filter((r) => r.color && !named.includes(r))].map(badge)
+        if (list.length > 1) list.push(el('span', { className: 'label more', hidden: true }))
+        return list
       }
+
+      const LABEL_MIN = 64 // đủ icon + vài chữ
+      const LABEL_ICON = 20
+      const LABEL_GAP = 4
+      const LABEL_MORE = 28
+      const labelWidths = new WeakMap() // .labels → bề rộng tự nhiên của từng badge
+      const sum = (list) => list.reduce((a, b) => a + b, 0)
+      // Hiện nhiều badge nhất có thể mà mỗi cái còn đọc được, phần còn lại vào "+N". Đọc layout hết rồi mới ghi để không reflow từng dòng.
+      function fitLabels() {
+        const rows = []
+        for (const box of $('graph').querySelectorAll('.labels')) {
+          const row = box.parentElement
+          if (!box.firstChild || !row.clientWidth) continue
+          const labels = [...box.querySelectorAll('.label:not(.more)')]
+          if (!labelWidths.has(box)) labelWidths.set(box, labels.map((b) => Math.ceil(b.getBoundingClientRect().width)))
+          const acts = row.querySelector('.acts').offsetWidth
+          const room = row.clientWidth - row.querySelector('.gc').offsetWidth - parseFloat(getComputedStyle(row.querySelector('.hl')).minWidth) -
+            (acts ? acts + 4 : 0) - 10 // padding phải của dòng + margin của .hl và .labels
+          rows.push({ box, labels, room, widths: labelWidths.get(box) })
+        }
+        for (const { box, labels, room, widths } of rows) {
+          const min = widths.map((w) => Math.min(w, LABEL_MIN))
+          const spareFor = (n) => room - sum(min.slice(0, n)) - LABEL_GAP * (n - 1) - (n < labels.length ? LABEL_MORE + LABEL_GAP : 0)
+          let shown = labels.length
+          while (shown > 1 && spareFor(shown) < 0) shown--
+          let spare = spareFor(shown)
+          labels.forEach((b, i) => {
+            b.hidden = i >= shown
+            if (b.hidden) return
+            const extra = Math.min(spare, widths[i] - min[i])
+            spare -= extra
+            b.style.width = `${Math.max(LABEL_ICON, min[i] + extra)}px`
+          })
+          const more = box.querySelector('.more')
+          if (!more) continue
+          more.hidden = shown === labels.length
+          more.textContent = `+${labels.length - shown}`
+          more.title = labels.slice(shown).map((b) => b.title).join('\n')
+        }
+      }
+      let graphWidth = 0
+      new ResizeObserver(([e]) => {
+        if (e.contentRect.width === graphWidth) return
+        graphWidth = e.contentRect.width
+        fitLabels()
+      }).observe($('graph'))
 
       const relTime = (ms) => {
         const s = Math.round((Date.now() - ms) / 1000)
@@ -1570,6 +1609,7 @@
         if (graph.error) rows.unshift(el('div', { className: 'note', textContent: graph.error }))
         else if (!rows.length) rows.push(el('div', { className: 'note', textContent: graph.loading || !graph.page ? 'Loading…' : 'The selected source control provider does not have any source control history items.' }))
         box.replaceChildren(...rows)
+        fitLabels()
         if (hoverEl && !hoverEl.matches(':hover')) hideHover()
         box.scrollTop = scroll
       }
