@@ -1047,9 +1047,26 @@
 
       // ---------- Graph (scmHistoryViewPane.ts của VS Code) ----------
 
+      // Vừa đổi sang workspace chưa có status: giữ nguyên hình cũ và khoá thao tác (`inert`) thay vì xoá trắng. Changes/Committed
+      // chờ tối đa HOLD_MS vì file của workspace cũ dễ gây nhầm. Graph giữ khi worker báo cùng repo, khác repo thì xoá ngay
+      // (`clearHeldGraph`); quá HOLD_GRAPH_MS chưa biết thì cũng xoá.
+      const HOLD_MS = 150
+      const HOLD_GRAPH_MS = 1000
+      const held = { changes: false, graph: false }
+      function hold(changes, graphToo) {
+        Object.assign(held, { changes, graph: graphToo })
+        $('paneChanges').inert = $('paneCommitted').inert = changes
+        $('paneGraph').inert = graphToo
+      }
+      function clearHeldGraph() {
+        if (!held.graph) return
+        $('graphTools').replaceChildren()
+        $('graph').replaceChildren(el('div', { className: 'note', textContent: 'Loading…' }))
+      }
+
       const PAGE_SIZE = 50 // scm.graph.pageSize
       const graph = {
-        repo: null, filter: 'auto', page: null, items: [], allRefs: [], key: '',
+        repo: null, family: null, filter: 'auto', page: null, items: [], allRefs: [], key: '',
         loading: false, error: null, selected: null,
         expanded: new Set(), files: new Map()
       }
@@ -1066,12 +1083,26 @@
       const baseName = (p) => p.split(/[\\/]/).pop()
 
       // Graph đã tải của từng repo: đổi workspace qua lại thì hiện ngay, chỉ tải lại khi ref đổi (key khác).
-      const graphCache = new Map() // repo -> { filter, key, page, items, allRefs }
+      const graphCache = new Map() // repo -> { family, filter, key, page, items, allRefs }
       function stashGraph() {
         if (!graph.repo || !graph.page) return
         graphCache.delete(graph.repo)
-        graphCache.set(graph.repo, { filter: graph.filter, key: graph.loading ? '' : graph.key, page: graph.page, items: graph.items, allRefs: graph.allRefs })
+        graphCache.set(graph.repo, { family: graph.family, filter: graph.filter, key: graph.loading ? '' : graph.key, page: graph.page, items: graph.items, allRefs: graph.allRefs })
         if (graphCache.size > 20) graphCache.delete(graphCache.keys().next().value)
+      }
+
+      // Worktree chưa có Graph trong cache: mượn của worktree khác cùng repo (chung kho commit) để hiện ngay, `key` rỗng nên
+      // syncGraph vẫn tải bản đúng. HEAD và upstream lấy theo status của worktree này.
+      const BORROW_LIMIT = 200
+      function borrowGraph(repo, filter) {
+        const siblings = [...graphCache.values()].reverse().filter((c) => repo.family && c.family === repo.family)
+        const from = siblings.find((c) => JSON.stringify(c.filter) === JSON.stringify(filter)) || siblings[0]
+        if (!from) return null
+        const items = from.items.slice(0, BORROW_LIMIT)
+        const head = repo.oid && items.find((i) => i.id.startsWith(repo.oid))
+        const current = head ? { id: repo.detached ? head.id : `refs/heads/${repo.branch}`, name: repo.detached ? head.id.slice(0, 8) : repo.branch, revision: head.id, icon: 'target' } : null
+        const remote = (repo.upstream && from.allRefs.find((r) => r.id === `refs/remotes/${repo.upstream}`)) || null
+        return { items, allRefs: from.allRefs, page: { ...from.page, current, remote, mergeBase: null } }
       }
 
       // Gọi sau mỗi lần status đổi: đổi repo, filter hay ref (checkout, commit, fetch) thì tải lại trang đầu.
@@ -1084,7 +1115,9 @@
         }
         if (graph.repo !== repo.path) {
           stashGraph()
-          Object.assign(graph, { repo: repo.path, filter: savedFilter(repo), key: '', page: null, items: [], allRefs: [], error: null }, graphCache.get(repo.path))
+          if (graph.family !== repo.family) $('graph').scrollTop = 0
+          const filter = savedFilter(repo)
+          Object.assign(graph, { repo: repo.path, filter, key: '', page: null, items: [], allRefs: [], error: null }, graphCache.get(repo.path) || borrowGraph(repo, filter), { family: repo.family })
           graph.expanded.clear(); graph.files.clear()
         }
         const key = repoKey(repo)
@@ -1097,8 +1130,10 @@
         if (graph.loading) { if (reset) graph.pending = true; return } // đang tải (có thể của repo khác): tải lại khi xong
         graph.loading = true
         renderGraph()
+        // Tải lại thì lấy đủ số dòng đang hiện (tối đa BORROW_LIMIT) để danh sách không ngắn đi, giữ được vị trí cuộn.
+        const limit = reset ? Math.max(PAGE_SIZE, Math.min(BORROW_LIMIT, graph.items.length)) : PAGE_SIZE
         try {
-          const res = await plugin.request('scm.graph', { repo: repo.path, filter: graph.filter, skip: reset ? 0 : graph.items.length, limit: PAGE_SIZE }, { timeoutMs: 60000 })
+          const res = await plugin.request('scm.graph', { repo: repo.path, filter: graph.filter, skip: reset ? 0 : graph.items.length, limit }, { timeoutMs: 60000 })
           if (graph.repo !== repo.path) return
           if (reset) {
             graph.items = res.items
@@ -1113,6 +1148,7 @@
           graph.error = null
         } catch (e) {
           graph.error = e.message || String(e)
+          if (reset) graph.key = '' // dữ liệu đang hiện là bản cũ hoặc đi mượn: đừng nhớ như bản mới
         } finally {
           graph.loading = false
           if (graph.pending) { graph.pending = false; loadGraph(true) } else renderGraph()
@@ -1519,6 +1555,7 @@
 
       let moreObserver = null
       function renderGraph() {
+        if (held.graph) return
         const box = $('graph')
         const repo = graphRepo()
         $('paneGraph').hidden = !repo
@@ -2376,6 +2413,7 @@
 
       // Pane Committed: file khác giữa nhánh và base. Một repo thì list trần (base ở tiêu đề pane), nhiều repo thì mỗi repo một nhóm.
       function renderCommitted() {
+        if (held.changes) return
         const all = (data && data.repos) || []
         const repos = all.filter((r) => !r.error && r.committed && r.committed.files.length)
         const pane = $('paneCommitted')
@@ -2434,6 +2472,7 @@
       }
 
       function render() {
+        if (held.changes) return
         const ws = data && data.workspace
         const where = $('where')
         if (!data) where.textContent = 'Loading…'
@@ -2540,11 +2579,13 @@
           if (json !== lastJson) { logs.clear(); await reloadDiffs() }
           lastJson = json
           data = next
+          hold(false, false)
           cacheStatus(wsKey, next)
           render()
           syncGraph()
           syncIconTheme(next.iconTheme ?? null)
         } catch (e) {
+          if (gen === wsGen && !data) { hold(false, false); render(); syncGraph() }
           showError(`The worker didn't answer: ${e.message || e}`)
         } finally {
           loading = false
@@ -2562,20 +2603,27 @@
       document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(false) })
 
       let started = false
+      let sameFamily = false // worker đã báo workspace mới cùng repo với Graph đang giữ
       // Trang panel vừa mở lại (Orca đóng trang khi ẩn) hoặc workspace chưa có trong statusCache: worker còn giữ
       // status và trang Graph đầu của lần trước, hiện tạm trong lúc refresh(true) chạy.
       async function fromWorkerCache(gen) {
         try {
           const cached = await plugin.request('scm.cached', {})
-          if (!cached || gen !== wsGen || data) return
+          if (gen !== wsGen || data) return
+          if (!cached?.status) {
+            if (cached?.family && cached.family === graph.family) sameFamily = true
+            else clearHeldGraph()
+            return
+          }
           const g = cached.graph
           const repo = g && cached.status.repos.find((r) => r.path === g.repo)
           // Chỉ dùng khi đúng filter đã lưu; đúng HEAD hiện tại thì khỏi tải lại (key khớp).
           if (repo && JSON.stringify(g.res.filter) === JSON.stringify(savedFilter(repo))) {
             const fresh = repo.oid && (g.res.current?.revision || '').startsWith(repo.oid)
-            graphCache.set(g.repo, { filter: g.res.filter, key: fresh ? repoKey(repo) : '', page: g.res, items: g.res.items, allRefs: g.res.allRefs || [] })
+            graphCache.set(g.repo, { family: repo.family, filter: g.res.filter, key: fresh ? repoKey(repo) : '', page: g.res, items: g.res.items, allRefs: g.res.allRefs || [] })
           }
           data = cached.status
+          hold(false, false)
           render()
           syncGraph()
         } catch {}
@@ -2586,9 +2634,17 @@
         lastWs = key
         started = true
         wsGen++
-        // Hiện ngay status lần trước của workspace này (nếu có), không thì để trống chờ: tránh thao tác nhầm trên repo của workspace cũ.
+        // Hiện ngay status lần trước của workspace này (nếu có), không thì giữ hình cũ nhưng khoá thao tác (xem `hold`).
         data = (cacheable(key) && statusCache.get(key)) || null
         lastJson = ''
+        hold(!data, !data)
+        if (!data) {
+          hideHover()
+          const gen = wsGen
+          sameFamily = false
+          setTimeout(() => { if (gen === wsGen && held.changes) { hold(false, true); render() } }, HOLD_MS)
+          setTimeout(() => { if (gen === wsGen && !sameFamily) clearHeldGraph() }, HOLD_GRAPH_MS)
+        }
         render()
         syncGraph()
         if (!data) fromWorkerCache(wsGen)

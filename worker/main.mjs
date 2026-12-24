@@ -475,17 +475,19 @@ export default function activate(orca, { resolveAlias = hostResolver(), makeSshH
     return value
   }
 
-  // Repo là worktree chính (git dir == git common dir) hay linked worktree. Không đổi suốt đời repo nên nhớ lại;
-  // lệnh lỗi (vd. SSH đứt) thì không nhớ, lần poll sau hỏi lại.
-  const primaryCache = new Map()
-  async function isPrimaryWorktree(repo) {
-    const key = `${host.alias ?? ''}|${repo}`
-    if (primaryCache.has(key)) return primaryCache.get(key)
-    const r = await gitIn(repo, ['rev-parse', '--git-dir', '--git-common-dir'])
-    if (r.code !== 0) return false
+  // `primary`: worktree chính (git dir == git common dir) hay linked worktree. `family`: host + git common dir, giống nhau
+  // ở mọi worktree của một repo, để panel dùng chung Graph. Không đổi suốt đời repo nên nhớ lại; lệnh lỗi (vd. SSH đứt)
+  // thì không nhớ, lần poll sau hỏi lại.
+  const worktreeCache = new Map()
+  async function worktreeInfo(repo, h = host) {
+    const key = `${h.alias ?? ''}|${repo}`
+    if (worktreeCache.has(key)) return worktreeCache.get(key)
+    const r = await h.git(repo, ['rev-parse', '--git-dir', '--git-common-dir'])
+    if (r.code !== 0) return { primary: false, family: null }
     const [gitDir, commonDir] = r.stdout.trim().split('\n')
-    primaryCache.set(key, gitDir === commonDir)
-    return gitDir === commonDir
+    const info = { primary: gitDir === commonDir, family: `${h.alias ?? ''}|${h.path.resolve(repo, commonDir)}` }
+    worktreeCache.set(key, info)
+    return info
   }
 
   async function repoStatus(repo) {
@@ -495,21 +497,21 @@ export default function activate(orca, { resolveAlias = hostResolver(), makeSshH
       gitIn(repo, ['stash', 'list', `--format=%gd${SEP}%s`]),
       gitIn(repo, ['remote']),
       repoState(repo),
-      isPrimaryWorktree(repo)
+      worktreeInfo(repo)
     ])
     independent.catch(() => {}) // status lỗi thì return sớm, không để rejection treo
     const { code, stdout, stderr, timedOut, untrackedSkipped } = await gitStatus(host, repo)
     if (timedOut) return { path: repo, error: `git status took longer than ${STATUS_TIMEOUT / 1000}s, even without untracked files.` }
     if (code !== 0) return { path: repo, error: stderr.trim() || `git status exited with ${code}` }
     const st = parseStatus(stdout)
-    const [[refs, stash, remotes, state, primary], counted, committed] = await Promise.all([independent, withLineCounts(repo, st), committedChanges(repo, st)])
+    const [[refs, stash, remotes, state, worktree], counted, committed] = await Promise.all([independent, withLineCounts(repo, st), committedChanges(repo, st)])
     return {
       path: repo,
       ...counted,
       untrackedSkipped,
       committed,
       state,
-      primary,
+      ...worktree,
       branches: refs.code === 0 ? parseRefs(refs.stdout) : { local: [], remote: [] },
       // Dấu vân tay của mọi nhánh local/remote và tag kèm commit nó trỏ tới: main di chuyển ở worktree khác, fetch hay tạo/xoá tag thì panel biết để tải lại Graph.
       refsKey: refs.code === 0 ? createHash('sha1').update(refs.stdout).digest('hex') : null,
@@ -547,7 +549,7 @@ export default function activate(orca, { resolveAlias = hostResolver(), makeSshH
     // thì `scm.cached` đã có graph, kể cả khi panel chưa kịp tải.
     const first = repos.find((r) => !r.error && !r.stale && r.oid)
     const shown = first && lastGraph.get(first.path)
-    if (first && !(shown?.current?.revision || '').startsWith(first.oid)) graphPage({ repo: first.path, filter: shown?.filter ?? 'auto' }).catch(() => {})
+    if (first && !(shown?.current?.revision || '').startsWith(first.oid)) graphPage({ repo: first.path, filter: shown?.filter ?? (first.primary ? 'all' : 'auto') }).catch(() => {})
     return res
   })
 
@@ -563,7 +565,14 @@ export default function activate(orca, { resolveAlias = hostResolver(), makeSshH
   orca.panels.handle('scm.cached', async () => {
     const workspace = await focusedWorkspace().catch(() => null)
     const status = workspace?.id ? lastStatus.get(workspace.id) : null
-    if (!status) return null
+    if (!status) {
+      // Chưa có gì để hiện: trả lời sớm repo thuộc `family` nào (không chờ git status) để panel biết giữ hay xoá Graph đang hiện.
+      const h = workspace?.path ? hostOf(workspace) : null
+      if (!h) return null
+      const { scanDepth = 3 } = await readSettings()
+      const { found } = await scanRepos(h, workspace.path, Math.max(0, Math.min(8, Number(scanDepth) || 0)))
+      return { status: null, family: found.length ? (await worktreeInfo(found[0], h)).family : null }
+    }
     const repo = status.repos.find((r) => !r.error)?.path
     return { status, graph: repo && lastGraph.has(repo) ? { repo, res: lastGraph.get(repo) } : null }
   })

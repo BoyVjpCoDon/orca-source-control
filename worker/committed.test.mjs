@@ -101,11 +101,16 @@ test('Committed group, line counts and diff tabs (also in a linked worktree)', a
   await git(repo, ['checkout', '--', 'logo.png'])
 
   // Linked worktree: git dir nằm ngoài workspace, nên file diff vào <workspace>/.scm-diff/ và git không thấy nó.
+  const { family } = (await handlers['scm.status']({})).repos[0]
+  assert.equal(family, `|${path.join(repo, '.git')}`)
   const wt = path.join(root, 'wt')
   await git(repo, ['worktree', 'add', '-q', '-b', 'wt-branch', wt])
   await writeFile(path.join(wt, 'a.txt'), 'changed\n')
   ;({ handlers, opened } = mount(wt))
-  assert.equal((await handlers['scm.status']({})).repos[0].primary, false) // linked worktree
+  assert.deepEqual(await handlers['scm.cached']({}), { status: null, family }) // chưa có status: báo sớm cùng repo
+  st = (await handlers['scm.status']({})).repos[0]
+  assert.equal(st.primary, false) // linked worktree
+  assert.equal(st.family, family) // cùng repo với worktree chính: panel dùng chung Graph
   await handlers['scm.openDiffTab']({ repo: wt, path: 'a.txt' })
   assert.equal(opened.at(-1), '.scm-diff/worktree-a.txt.scmdiff')
   assert.match(JSON.parse(await readFile(path.join(wt, opened.at(-1)), 'utf8')).diff, /^\+changed$/m)
